@@ -377,6 +377,14 @@ function toast(t) {
   clearTimeout(toast.t);
   toast.t = setTimeout(() => (el.innerHTML = ""), 2600);
 }
+// a booking confirmation sent to this order in the last 10 minutes (on saving it, or by this button): ask before sending it again
+async function notifyAgainOk(id) {
+  const c = await api("visits.comms", { id });
+  const last = c.ok ? (c.msgs || []).filter((m) => m.k === "confirm" && m.status !== "failed").pop() : null;
+  const min = last ? Math.floor((Date.now() - Date.parse(last.at)) / 60000) : 99;
+  if (min >= 10) return true;
+  return confirm(min < 1 ? L("تأكيد الموعد انرسل للعميل قبل أقل من دقيقة. ترسله مرة ثانية؟", "The booking confirmation was sent to the customer less than a minute ago. Send it again?") : L(`تأكيد الموعد انرسل للعميل قبل ${min} دقيقة. ترسله مرة ثانية؟`, `The booking confirmation was sent to the customer ${min} min ago. Send it again?`));
+}
 // the sign-in screen: a Google account on the platform's list (settings.panel.emails); the session it gets lasts 30 days on this device
 const GOOGLE_CLIENT = "390853016893-milddm6fg81n27nof6oohha3rrnboi9q.apps.googleusercontent.com";
 function gate(expired) {
@@ -828,6 +836,7 @@ function viewVisit(x) {
   const d = openDlg(`${L(`طلب #`, `Order #`)}${x.no}`, body, `<button class="btn" value="edit">${L(`تعديل`, `Edit`)}</button>${x.status === "scheduled" && x.date && x.time && !otherBrand(x.brandId) ? `<button class="btn quiet" value="notify">${L(`إرسال التأكيد للعميل`, `Send confirmation to customer`)}</button>` : ""}${open ? `<button class="btn danger" value="cancel">${L(`إلغاء الطلب`, `Cancel order`)}</button>` : ""}`, async (f, action) => {
     if (action === "edit") { setTimeout(() => editVisit(x), 0); return; }
     if (action === "notify") {
+      if (!(await notifyAgainOk(x.id))) return "stay";
       const r = await api("visits.notify", { id: x.id });
       if (r.ok) toast(L("أُرسل تأكيد الموعد للعميل", "Booking confirmation sent to the customer"));
       return r.ok ? "stay" : r;
@@ -975,6 +984,7 @@ function editVisit(x, preset) {
 `;
   const d = openDlg(isNew ? L("طلب جديد", "New order") : `${L(`طلب #`, `Order #`)}${x.no}`, body, `<button class="btn" value="save">${L(`حفظ`, `Save`)}</button>${!isNew && x.status === "scheduled" && x.date && x.time && !otherBrand(x.brandId) ? `<button class="btn quiet" value="notify">${L(`إرسال التأكيد للعميل`, `Send confirmation to customer`)}</button>` : ""}${!isNew && !["done", "cancelled"].includes(x.status) ? `<button class="btn danger" value="cancel">${L(`إلغاء الطلب`, `Cancel order`)}</button>` : ""}`, async (f, action) => {
     if (action === "notify") {
+      if (!(await notifyAgainOk(x.id))) return "stay";
       const r = await api("visits.notify", { id: x.id });
       if (r.ok) toast(L("أُرسل تأكيد الموعد للعميل", "Booking confirmation sent to the customer"));
       return r.ok ? "stay" : r;
