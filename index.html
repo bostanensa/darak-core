@@ -364,7 +364,7 @@ async function api(op, args = {}) {
   let r;
   try {
     // the appointment reminder's panel has its own small function, with the same sign-in
-    r = await fetch(op.startsWith("remind.") || op === "visits.comms" ? API.replace(/\/api$/, "/remindpanel") : API, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + token }, body: JSON.stringify({ op, ...args }) });
+    r = await fetch(op.startsWith("remind.") || op.startsWith("auth.") || op === "visits.comms" ? API.replace(/\/api$/, "/remindpanel") : API, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + token }, body: JSON.stringify({ op, ...args }) });
   } catch { return { ok: false, error: errEn("تعذر الاتصال. تحقق من الإنترنت وحاول مرة ثانية.") }; }
   if (r.status === 401) { gate(true); return { ok: false, error: errEn("انتهت الجلسة") }; }
   const out = await r.json().catch(() => ({ ok: false, error: L("رد غير مفهوم من الخادم", "The server returned an unexpected response") }));
@@ -377,11 +377,31 @@ function toast(t) {
   clearTimeout(toast.t);
   toast.t = setTimeout(() => (el.innerHTML = ""), 2600);
 }
+// the sign-in screen: a Google account on the platform's list (settings.panel.emails); the session it gets lasts 30 days on this device
+const GOOGLE_CLIENT = "390853016893-milddm6fg81n27nof6oohha3rrnboi9q.apps.googleusercontent.com";
 function gate(expired) {
   try { if (expired) { localStorage.removeItem("darak_ops_t"); localStorage.removeItem("darak_ops_boot"); } } catch {}
   $("#app").innerHTML = `<div class="gate"><b>${L(`دارك`, `Darak`)}</b><span>${L(`لراحة بالك وأكثر`, `Peace of mind, and more`)}</span>
-    <p>${expired ? L("انتهت صلاحية رابط الدخول.", "Your sign-in link has expired.") : L("هذه منصة عمليات دارك، والدخول برابط خاص.", "This is Darak's operations platform. Access is by private link only.")}</p>
-    <p>${L(`افتح`, `Open`)} <span class="num">@darakcare_bot</span> ${L(`في تلقرام وأرسل`, `in Telegram, send`)} <span class="num">/panel</span> ${L(`ثم اضغط «فتح المنصة».`, `and then tap “فتح المنصة” (Open platform).`)}</p>${langBtn()}</div>`;
+    <p>${expired ? L("انتهت الجلسة، سجّل دخولك مرة ثانية.", "Your session has ended. Please sign in again.") : L("منصة عمليات دارك", "Darak operations platform")}</p>
+    <div id="gsi" style="display:flex;justify-content:center;margin:18px 0 6px"></div><p id="gsiMsg" class="hint"></p>${langBtn()}</div>`;
+  const go = () => {
+    google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT,
+      callback: async (res) => {
+        $("#gsiMsg").textContent = L("جاري التحقق…", "Checking…");
+        const r = await api("auth.google", { credential: res.credential });
+        if (!r.ok) { $("#gsiMsg").textContent = r.error || L("تعذر الدخول", "Unable to sign in"); return; }
+        try { localStorage.setItem("darak_ops_t", r.token); } catch {}
+        location.href = location.pathname;
+      },
+    });
+    google.accounts.id.renderButton($("#gsi"), { theme: "outline", size: "large", shape: "pill", text: "signin_with", locale: EN ? "en" : "ar" });
+  };
+  if (window.google?.accounts?.id) return go();
+  const sc = document.createElement("script");
+  sc.src = "https://accounts.google.com/gsi/client"; sc.async = true; sc.onload = go;
+  sc.onerror = () => ($("#gsiMsg").textContent = L("تعذر تحميل الدخول بحساب Google. تحقق من الإنترنت.", "Unable to load Google sign-in. Please check your connection."));
+  document.head.appendChild(sc);
 }
 
 // ---------- helpers ----------
@@ -1598,15 +1618,18 @@ function editFaq(q) {
 // ---------- team ----------
 function viewTeam() {
   const seg = S.teamSeg || "teams";
-  const SEGS = [["teams", L("الفرق", "Teams")], ["mgrs", L("المدراء", "Managers")], ["res", L("الجهات والأفراد", "Parties and people")]];
-  const add = { teams: `<button class="btn" id="addTeam">${L(`فريق جديد`, `New team`)}</button>`, mgrs: `<button class="btn" id="addMgr">${L(`إضافة مدير`, `Add manager`)}</button>`, res: `<button class="btn ghost" id="addWorker">${L(`إضافة فرد`, `Add person`)}</button><button class="btn" id="addParty">${L(`إضافة جهة`, `Add party`)}</button>` }[seg];
+  const SEGS = [["teams", L("الفرق", "Teams")], ["mgrs", L("المدراء", "Managers")], ["res", L("الجهات والأفراد", "Parties and people")], ["login", L("🔐 الدخول", "🔐 Sign-in")]];
+  const add = { teams: `<button class="btn" id="addTeam">${L(`فريق جديد`, `New team`)}</button>`, mgrs: `<button class="btn" id="addMgr">${L(`إضافة مدير`, `Add manager`)}</button>`, login: "", res: `<button class="btn ghost" id="addWorker">${L(`إضافة فرد`, `Add person`)}</button><button class="btn" id="addParty">${L(`إضافة جهة`, `Add party`)}</button>` }[seg];
   $("#view").innerHTML = `<div class="bar"><h2>${L(`الفريق`, `Team`)}</h2><div class="chips">${SEGS.map(([k, t]) => `<button class="chip" data-seg="${k}" aria-pressed="${seg === k}">${t}</button>`).join("")}</div>${add}</div><div id="teamBody"></div>`;
   $("#view").onclick = (e) => {
     const sg = e.target.closest("[data-seg]");
-    if (sg) { S.teamSeg = sg.dataset.seg; return viewTeam(); }
+    if (sg) { S.teamSeg = sg.dataset.seg; S.login = null; return viewTeam(); }
     const t = e.target.closest("[data-team]"), a = e.target.closest("[data-addmem]"), m = e.target.closest("[data-mem]");
     const g = e.target.closest("[data-mgr]"), k = e.target.closest("[data-party]"), w = e.target.closest("[data-worker]");
     if (e.target.id === "addParty") return editParty({ kind: "freelancer", active: true });
+    const rm = e.target.closest("[data-rmmail]");
+    if (rm) return loginSave(S.login.emails.filter((x) => x !== rm.dataset.rmmail));
+    if (e.target.id === "addMail") { const v = String($("#newMail").value || "").trim().toLowerCase(); if (v) return loginSave([...S.login.emails, v]); return; }
     if (k) return editParty(resParty(k.dataset.party));
     if (e.target.id === "addWorker") return editWorker({ active: true });
     if (w) return editWorker(resWorker(w.dataset.worker));
@@ -1621,7 +1644,35 @@ function viewTeam() {
     $("#teamBody").innerHTML = `<div class="empty">${L(`جاري التحميل…`, `Loading…`)}</div>`;
     return resLoad().then((r) => S.tab === "team" && !$("#dlg").open && (r.ok ? viewTeam() : ($("#teamBody").innerHTML = `<div class="empty">${esc(r.error || L("تعذر التحميل", "Unable to load"))}</div>`)));
   }
+  if (seg === "login") return teamLogin();
   $("#teamBody").innerHTML = seg === "mgrs" ? teamMgrs() : seg === "res" ? teamRes() : teamTeams();
+}
+// who may sign in with Google, and the last sign-ins with their device
+const deviceOf = (ua) => {
+  const u = String(ua || "");
+  const d = /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" : /Macintosh|Mac OS X/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : L("جهاز", "Device");
+  const b = /Edg\//.test(u) ? "Edge" : /CriOS|Chrome\//.test(u) ? "Chrome" : /FxiOS|Firefox\//.test(u) ? "Firefox" : /Safari\//.test(u) ? "Safari" : "";
+  return [d, b].filter(Boolean).join(" · ");
+};
+async function teamLogin() {
+  const body = $("#teamBody");
+  if (!S.login) { body.innerHTML = `<div class="empty">${L(`جاري التحميل…`, `Loading…`)}</div>`; const r = await api("auth.get"); if (!r.ok) return (body.innerHTML = `<div class="empty">${esc(r.error || L("تعذر التحميل", "Unable to load"))}</div>`); S.login = r; }
+  if (S.tab !== "team" || S.teamSeg !== "login") return;
+  const x = S.login;
+  const when = (iso) => { const t = new Date(Date.parse(iso) + 3 * 3600000).toISOString(); return `${dayLabel(t.slice(0, 10))} · ${time12(t.slice(11, 16))}`; };
+  body.innerHTML = `<div class="card"><h3>${L(`الإيميلات المسموح لها بالدخول`, `Emails allowed to sign in`)}</h3>
+      <div class="scroll"><table><tbody>${x.emails.map((m) => `<tr><td class="num">${esc(m)}</td><td><button class="btn quiet" data-rmmail="${esc(m)}">${L(`إزالة`, `Remove`)}</button></td></tr>`).join("")}</tbody></table></div>
+      <div class="acts"><input id="newMail" type="email" dir="ltr" placeholder="name@gmail.com" style="flex:1;min-width:0"><button class="btn" id="addMail">${L(`إضافة`, `Add`)}</button></div>
+      <div class="acts"><a class="btn ghost" href="#login" onclick="setTimeout(() => location.reload(), 0)">${L(`جرّب الدخول بحساب Google`, `Try signing in with Google`)}</a></div></div>
+    <div class="card"><h3>${L(`آخر عمليات الدخول`, `Recent sign-ins`)}</h3>
+      ${x.log.length ? `<div class="scroll"><table><tbody>${x.log.map((l) => `<tr><td>${esc(l.name || l.email)}<div class="hint num">${esc(l.email)}</div></td><td>${esc(deviceOf(l.ua))}</td><td>${esc(when(l.at))}</td></tr>`).join("")}</tbody></table></div>` : `<div class="meta">${L(`ما فيه دخول مسجل بعد.`, `No sign-ins yet.`)}</div>`}</div>`;
+}
+async function loginSave(emails) {
+  const r = await api("auth.save", { emails });
+  if (!r.ok) return toast(r.error || L("تعذر الحفظ", "Unable to save"));
+  S.login.emails = r.emails;
+  toast(L("تم الحفظ", "Saved"));
+  teamLogin();
 }
 function teamTeams() {
   if (!S.staff.length) return `<div class="list"><div class="empty"><b>${L(`لا يوجد فريق بعد`, `No teams yet`)}</b></div></div>`;
@@ -1922,7 +1973,7 @@ function editMember(m) {
       return r;
     });
 }
-boot();
+if (location.hash === "#login") gate(false); else boot();
 </script>
 </body>
 </html>
