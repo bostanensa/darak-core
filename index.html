@@ -429,7 +429,7 @@ async function notifyAgainOk(id) {
 // the sign-in screen: a Google account on the platform's list (settings.panel.emails); the session it gets lasts 30 days on this device
 const GOOGLE_CLIENT = "390853016893-milddm6fg81n27nof6oohha3rrnboi9q.apps.googleusercontent.com";
 function gate(expired) {
-  try { if (expired) { localStorage.removeItem("darak_ops_t"); localStorage.removeItem("darak_ops_boot"); } } catch {}
+  try { if (expired) { localStorage.removeItem("darak_ops_t"); localStorage.removeItem("darak_ops_boot"); localStorage.removeItem(VIEW_KEY); } } catch {}
   $("#app").innerHTML = `<div class="gate"><b>${L(`دارك`, `Darak`)}</b><span>${L(`لراحة بالك وأكثر`, `Peace of mind, and more`)}</span>
     <p>${expired ? L("انتهت الجلسة، سجّل دخولك مرة ثانية.", "Your session has ended. Please sign in again.") : L("منصة عمليات دارك", "Darak operations platform")}</p>
     <div id="gsi" style="display:flex;justify-content:center;margin:18px 0 6px"></div><p id="gsiMsg" class="hint"></p>${langBtn()}</div>`;
@@ -551,6 +551,11 @@ async function batch(calls) {
 // sections, products, teams and settings are kept in this browser, so the page draws at once on the next open;
 // the fresh copy is fetched in the background and replaces the kept one
 const BOOT_KEY = "darak_ops_boot";
+// the last copy of a screen's data (today, the orders, the service log's months), kept in this browser, so the screen draws at once
+// from it and the fresh copy replaces it a moment later. Cleared with the session.
+const VIEW_KEY = "darak_ops_view";
+function keptView(k) { try { return JSON.parse(localStorage.getItem(VIEW_KEY) || "{}")[k] ?? null; } catch { return null; } }
+function keepView(k, data) { try { const c = JSON.parse(localStorage.getItem(VIEW_KEY) || "{}"); c[k] = data; localStorage.setItem(VIEW_KEY, JSON.stringify(c)); } catch {} }
 const bootOf = (r) => ({ sections: r.sections || [], products: r.products || [], brands: r.brands || [], staff: r.staff || [], members: r.members || [], settings: r.settings || {} });
 function keptBoot() {
   try { const c = JSON.parse(localStorage.getItem(BOOT_KEY) || "null"); return c && Array.isArray(c.sections) && Array.isArray(c.products) ? bootOf(c) : null; } catch { return null; }
@@ -605,10 +610,17 @@ async function viewToday() {
     const r = e.target.closest("[data-visit]");
     if (r) return viewVisit(S.visits.find((x) => x.id === r.dataset.visit));
   };
+  const kept = keptView("today");
+  if (kept?.day === today()) drawToday(kept.r, kept.o, false);
   const [r, o] = await (S.todayFirst || batch(TODAY_CALLS));
   S.todayFirst = null;
   if (S.tab !== "today" || !$("#tbody")) return;
-  if (!r.ok) return ($("#tbody").innerHTML = `<div class="empty">${esc(r.error || L("تعذر التحميل", "Unable to load"))}</div>`);
+  if (!r.ok) { if (kept?.day !== today()) $("#tbody").innerHTML = `<div class="empty">${esc(r.error || L("تعذر التحميل", "Unable to load"))}</div>`; return; }
+  keepView("today", { day: today(), r, o: o && o.ok ? o : null });
+  drawToday(r, o, true);
+}
+// the today page from a set of figures: the kept copy first (cards = false), then the fresh one with the reminder cards under it
+function drawToday(r, o, cards) {
   const wait = r.waiting || [], vs = r.visits || [];
   S.visits = [...vs, ...wait.filter((w) => !vs.some((x) => x.id === w.id))];
   const live = vs.filter((x) => x.status !== "cancelled");
@@ -633,6 +645,7 @@ async function viewToday() {
       <div><div class="day">${L(`زيارات الأسبوع (`, `Visits this week (`)}${week.length})${o && !o.ok ? L(" · تعذر التحميل", " · unable to load") : ""}</div>
         <div class="list">${days.map((x, i) => `<div class="wrow${x.list.length ? "" : " none"}"><span>${esc(dayLabel(x.d))}${i === 0 && !dayLabel(x.d).startsWith(L("بكرة", "Tomorrow")) ? L(" (بكرة)", " (tomorrow)") : ""}</span><b class="num">${x.list.length}</b>${x.list.length ? `<small>${esc(parts(x.list))}</small>` : ""}</div>`).join("")}</div></div>
     </div>`;
+  if (!cards) return;
   rebookCard();
   remindCard();
   reportCard();
@@ -828,8 +841,16 @@ async function viewOrders() {
     if (r) return viewVisit(S.visits.find((x) => x.id === r.dataset.visit));
     if (e.target.id === "add") return editVisit(null);
   };
-  const r = await api("visits.list", { scope: S.scope });
-  if (!r.ok) return ($("#list").innerHTML = `<div class="empty">${esc(r.error)}</div>`);
+  const scope = S.scope, kept = keptView("orders:" + scope);
+  if (kept) drawOrders(kept);
+  const r = await api("visits.list", { scope });
+  if (S.tab !== "orders" || S.scope !== scope || !$("#list")) return;
+  if (!r.ok) { if (!kept) $("#list").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  keepView("orders:" + scope, r.visits);
+  drawOrders(r.visits);
+}
+function drawOrders(visits) {
+  const r = { visits };
   S.visits = r.visits;
   if (!r.visits.length) return ($("#list").innerHTML = `<div class="list"><div class="empty"><b>${S.scope === "open" ? L("لا توجد طلبات مفتوحة", "No open orders") : L("لا توجد طلبات منتهية", "No completed orders")}</b>${S.scope === "open" ? L("الطلب الجديد من الواتساب يظهر هنا، أو أضف طلباً يدوياً من «طلب جديد».", "New orders from WhatsApp appear here. You can also add one manually via “New order”.") : ""}</div></div>`);
   const groups = new Map();
@@ -1907,23 +1928,15 @@ function exStats(rows) {
     photos: rows.filter((x) => exPhotos(x)).length, sent: rows.filter((x) => x.report?.status === "sent").length,
   };
 }
-// every done visit, loaded once for the months and their pages (the refresh button loads them again)
-async function exAll(fresh) {
-  if (S.execAll && !fresh) return S.execAll;
-  const r = await api("exec.list", { from: "", to: "" });
+// a month's done visits, loaded when its page opens (kept for this visit to the page; the months' refresh loads them again)
+async function exMonthRows(m, fresh) {
+  S.execRowsBy = S.execRowsBy || {};
+  if (S.execRowsBy[m] && !fresh) return S.execRowsBy[m];
+  const last = addDays(addDays(m + "-28", 4).slice(0, 7) + "-01", -1);
+  const r = await api("exec.list", { from: m + "-01", to: last });
   if (!r.ok) return r;
-  S.execAll = r.rows || [];
-  return S.execAll;
-}
-function exByMonth(rows) {
-  const m = new Map();
-  for (const x of rows) { const k = exMonthOf(x); (m.get(k) || m.set(k, []).get(k)).push(x); }
-  return [...m].sort((a, b) => (a[0] < b[0] ? 1 : -1));
-}
-// the departments' share of a set of visits, as one coloured strip
-function exStrip(rows) {
-  const n = rows.length || 1;
-  return `<div class="gbar">${VISIT_GROUPS.map((g) => { const c = rows.filter((x) => exGroupOf(x) === g).length; return c ? `<i style="width:${(c / n) * 100}%;background:${GROUP_COLOR[g.key]}" title="${esc(g.name)} ${c}"></i>` : ""; }).join("")}</div>`;
+  S.execRowsBy[m] = r.rows || [];
+  return S.execRowsBy[m];
 }
 const exLegend = () => `<div class="glegend">${VISIT_GROUPS.map((g) => `<span><i style="background:${GROUP_COLOR[g.key]}"></i>${g.icon} ${esc(g.name)}</span>`).join("")}</div>`;
 async function viewExecMonths(fresh) {
@@ -1931,29 +1944,38 @@ async function viewExecMonths(fresh) {
   v.innerHTML = `<div id="exwrap"><div class="bar"><h2>${L(`سجل التنفيذ`, `Service log`)}</h2>${exModeChips()}<button class="btn quiet" id="exref">${L(`تحديث`, `Refresh`)}</button></div><div id="exm"><div class="empty">${L(`جاري التحميل…`, `Loading…`)}</div></div></div>`;
   $("#exwrap").onclick = (e) => {
     if (exModeClick(e)) return;
-    if (e.target.id === "exref") return viewExecMonths(true);
+    if (e.target.id === "exref") { S.execRowsBy = {}; return viewExecMonths(true); }
     const c = e.target.closest("[data-month]");
     if (c) { S.execMonth = c.dataset.month; viewExecMonth(S.execMonth); }
   };
-  const rows = await exAll(fresh);
+  const kept = keptView("execMonths");
+  if (kept && !fresh) exMonthsDraw(kept);
+  const r = await api("exec.months", { onTime: ON_TIME_MIN });
+  if (!$("#exm") || S.execMonth || S.tab !== "exec") return;
+  if (!r.ok) { if (!kept || fresh) $("#exm").innerHTML = `<div class="empty">${esc(r.error || L("تعذر التحميل", "Unable to load"))}</div>`; return; }
+  keepView("execMonths", r.months || []);
+  exMonthsDraw(r.months || []);
+}
+// a month's summary as the server counts it: n, timed / onTime (arrival), siteSum / siteN (time on site), sent, bySec {section: count}
+function exMonthsDraw(months) {
   const box = $("#exm");
   if (!box) return;
-  if (!Array.isArray(rows)) return (box.innerHTML = `<div class="empty">${esc(rows.error || L("تعذر التحميل", "Unable to load"))}</div>`);
-  if (!rows.length) return (box.innerHTML = `<div class="list"><div class="empty"><b>${L(`لا توجد سجلات`, `No records`)}</b></div></div>`);
-  const months = exByMonth(rows), cur = today().slice(0, 7);
-  box.innerHTML = exLegend() + `<div class="mgrid">${months.map(([m, xs], i) => {
-    const st = exStats(xs), prev = months[i + 1];
+  if (!months.length) return (box.innerHTML = `<div class="list"><div class="empty"><b>${L(`لا توجد سجلات`, `No records`)}</b></div></div>`);
+  const cur = today().slice(0, 7);
+  const strip = (s) => `<div class="gbar">${VISIT_GROUPS.map((g) => { const c = g.secs.reduce((a, k) => a + (s.bySec?.[k] || 0), 0); return c ? `<i style="width:${(c / (s.n || 1)) * 100}%;background:${GROUP_COLOR[g.key]}" title="${esc(g.name)} ${c}"></i>` : ""; }).join("")}</div>`;
+  box.innerHTML = exLegend() + `<div class="mgrid">${months.map((s, i) => {
+    const m = s.month, prev = months[i + 1];
     // the month still running is not compared: it is not over yet
     let delta = "";
-    if (m !== cur && prev && prev[0] === addDays(m + "-01", -1).slice(0, 7)) {
-      const d = prev[1].length ? Math.round(((xs.length - prev[1].length) / prev[1].length) * 100) : 0;
+    if (m !== cur && prev && prev.month === addDays(m + "-01", -1).slice(0, 7)) {
+      const d = prev.n ? Math.round(((s.n - prev.n) / prev.n) * 100) : 0;
       delta = `<span class="delta ${d > 0 ? "up" : d < 0 ? "down" : "same"}">${d > 0 ? "↑" : d < 0 ? "↓" : "="} <bdi class="num">${Math.abs(d)}%</bdi></span>`;
     }
     return `<button class="mcard" data-month="${m}">
       <div class="mh"><b>${esc(monthName(m))}</b>${m === cur ? `<span class="pill gold">${L(`الشهر الحالي`, `This month`)}</span>` : ""}</div>
-      <div class="mbig"><b class="num">${st.n}</b><span>${L(`زيارة منفذة`, `visits done`)}</span>${delta}</div>
-      ${exStrip(xs)}
-      <div class="mstats"><div><b>${exPct(st.onTime, st.timed)}</b><span>${L(`بالموعد`, `On time`)}</span></div><div><b>${exMinH(st.site)}</b><span>${L(`متوسط المدة`, `Avg. on site`)}</span></div><div><b>${exPct(st.sent, st.n)}</b><span>${L(`بتقرير`, `With report`)}</span></div></div>
+      <div class="mbig"><b class="num">${s.n}</b><span>${L(`زيارة منفذة`, `visits done`)}</span>${delta}</div>
+      ${strip(s)}
+      <div class="mstats"><div><b>${exPct(s.onTime, s.timed)}</b><span>${L(`بالموعد`, `On time`)}</span></div><div><b>${exMinH(s.siteN ? Math.round(s.siteSum / s.siteN) : null)}</b><span>${L(`متوسط المدة`, `Avg. on site`)}</span></div><div><b>${exPct(s.sent, s.n)}</b><span>${L(`بتقرير`, `With report`)}</span></div></div>
     </button>`;
   }).join("")}</div>`;
 }
@@ -1970,12 +1992,12 @@ async function viewExecMonth(m) {
       return viewExec();
     }
     const f = e.target.closest("[data-vid]");
-    const x = f && (S.execAll || []).find((y) => y.visit_id === f.dataset.vid);
+    const x = f && (S.execRowsBy?.[m] || []).find((y) => y.visit_id === f.dataset.vid);
     if (x?.v) viewVisit(x.v);
   };
-  const all = await exAll();
+  const all = await exMonthRows(m);
   const box = $("#exm");
-  if (!box) return;
+  if (!box || S.execMonth !== m) return;
   if (!Array.isArray(all)) return (box.innerHTML = `<div class="empty">${esc(all.error || L("تعذر التحميل", "Unable to load"))}</div>`);
   const rows = all.filter((x) => exMonthOf(x) === m), st = exStats(rows);
   if (!rows.length) return (box.innerHTML = `<div class="list"><div class="empty"><b>${L(`لا توجد سجلات`, `No records`)}</b></div></div>`);
