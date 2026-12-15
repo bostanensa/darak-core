@@ -73,10 +73,41 @@ button.row:hover{background:var(--mist)}
 .kpi span{display:block;color:var(--muted);font-size:13.5px}
 .kpi b{display:block;font-size:22px;font-weight:600;margin-top:2px}
 .kpi.pos b{color:var(--accent)} .kpi.neg b{color:var(--danger)} .kpi.wait b{color:var(--warn)}
-.hbar{display:grid;grid-template-columns:minmax(90px,140px) 1fr auto;gap:10px;align-items:center;padding:5px 0;font-size:14.5px}
-.hbar .track{height:10px;background:var(--mist);border-radius:999px;overflow:hidden}
-.hbar .fill{height:100%;background:var(--green-2);border-radius:999px}
-.hbar .fill.in{background:var(--gold)}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.mcard{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;text-align:start;display:flex;flex-direction:column;gap:10px;width:100%}
+.mcard:hover{border-color:var(--green-2)}
+.mcard .mh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mcard .mh b{font-size:17px;font-weight:600;margin-inline-end:auto}
+.mbig{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.mbig b{font-size:30px;font-weight:600;line-height:1.1}
+.mbig b.neg{color:var(--danger)}
+.mbig span{color:var(--muted);font-size:14px}
+.delta{font-size:12.5px;font-weight:600;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.delta.up{background:var(--leaf);color:var(--accent)} .delta.down{background:var(--danger-soft);color:var(--danger)} .delta.same{background:var(--off);color:var(--muted)}
+.gbar{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--off)}
+.gbar i{display:block;height:100%}
+.mstats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.mstats b{display:block;font-size:16px;font-weight:600}
+.mstats span{font-size:12.5px;color:var(--muted)}
+.glegend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-bottom:10px}
+.glegend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:5px;vertical-align:middle}
+.hrow{display:grid;grid-template-columns:minmax(110px,170px) 1fr 112px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.hrow:last-child{border-bottom:0}
+.hrow .nm{font-weight:500}
+.hrow .val{white-space:nowrap;font-weight:600;text-align:end}
+.hb{height:10px;border-radius:999px;background:var(--off);overflow:hidden}
+.hb i{display:block;height:100%;border-radius:999px}
+.dchart{display:flex;align-items:flex-end;gap:2px;height:120px}
+.dchart>div{flex:1;height:100%;min-width:0}
+.dchart>div>span{display:flex;align-items:flex-end;gap:1px;height:100%}
+.dchart i{display:block;flex:1;background:var(--green-2);border-radius:2px 2px 0 0}
+.dchart i.in{background:var(--gold)}
+.dchart>div.f{opacity:.25}
+.dlab{display:flex;gap:2px;font-size:11px;color:var(--muted);margin-top:4px}
+.dlab span{flex:1;text-align:center;min-width:0}
+details.card>summary{cursor:pointer;list-style-position:inside}
+.two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;align-items:start}
+.kpi small{display:block;margin-top:2px}
 .teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
 .team{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
 .team b{font-size:16px}
@@ -166,7 +197,7 @@ function gate(expired) {
 }
 
 // ---------- helpers ----------
-const S = { cats: [], items: [], teams: [], sections: [], brands: [], balances: [], tab: "sum", period: "month", from: "", to: "", today: "" };
+const S = { cats: [], items: [], teams: [], sections: [], brands: [], balances: [], tab: "months", month: "", period: "month", from: "", to: "", today: "" };
 const digits = (v) => String(v ?? "").replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/٫/g, ".").replace(/[,،\s]/g, "");
 const n2 = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const sar = (n) => `<bdi class="num">${n2(n)}</bdi> ${L("ر.س", "SAR")}`;
@@ -199,47 +230,96 @@ const skel = (n = 3) => Array.from({ length: n }, () => `<div class="skel"></div
 // ---------- shell ----------
 let pendingCount = 0;
 function shell() {
-  const tabs = [["sum", L("الملخص", "Summary")], ["exp", L("المصروفات", "Expenses")], ["cust", L("العهد", "Custody")], ["inc", L("الدخل", "Income")], ["set", L("الإعدادات", "Settings")]];
+  const tabs = [["months", L("الشهور", "Months")], ["exp", L("المصروفات", "Expenses")], ["cust", L("العهد", "Custody")], ["inc", L("الدخل", "Income")], ["set", L("الإعدادات", "Settings")]];
   $("#app").innerHTML = `<header class="top"><div class="brand"><b>${L("دارك", "Darak")}</b><span>${L("المالية", "Finance")}</span>
     <div class="tools"><a href="/">${L("العمليات", "Operations")}</a><button id="lang">${EN ? "عربي" : "English"}</button></div></div>
     <nav class="tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${t}${k === "exp" && pendingCount ? `<span class="dot num">${pendingCount}</span>` : ""}</button>`).join("")}</nav></header>
     <main id="main"></main><button class="fab" id="fab">+ ${L("مصروف", "Expense")}</button>`;
   $("#lang").onclick = () => { try { localStorage.setItem("darak_ops_lang", EN ? "ar" : "en"); } catch {} location.reload(); };
-  $(".tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { S.tab = b.dataset.tab; shell(); } };
+  $(".tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { if (S.tab === b.dataset.tab) S.month = ""; S.tab = b.dataset.tab; shell(); } };
   $("#fab").onclick = () => expForm();
   draw();
 }
-function draw() { ({ sum: viewSum, exp: viewExp, cust: viewCust, inc: viewInc, set: viewSet })[S.tab](); }
+function draw() { ({ months: () => (S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, set: viewSet })[S.tab](); }
 function bindPeriod(redraw) {
   $("#main").querySelectorAll("[data-period]").forEach((b) => (b.onclick = () => { S.period = b.dataset.period; redraw(); }));
   const f = $("#pFrom"), t = $("#pTo");
   if (f) f.onchange = t.onchange = () => { S.from = f.value; S.to = t.value; redraw(); };
 }
 
-// ---------- summary ----------
-function bars(obj, nameOf, cls = "") {
-  const rows = Object.entries(obj).sort((a, b) => b[1] - a[1]);
-  if (!rows.length) return `<p class="hint">${L("لا شيء في هذه الفترة", "Nothing in this period")}</p>`;
-  const max = rows[0][1] || 1;
-  return rows.map(([k, v]) => `<div class="hbar"><span>${esc(nameOf(k))}</span><div class="track"><div class="fill ${cls}" style="width:${Math.max(3, (v / max) * 100)}%"></div></div><span>${sar(v)}</span></div>`).join("");
+// ---------- months: a card per month, and the month's own page (laid out like the service log) ----------
+const MONTHS = EN ? ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+  : ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+const monthName = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+const monthEnd = (m) => addDays(addDays(m + "-28", 4).slice(0, 7) + "-01", -1);
+const PAL = ["#1C5743", "#B8923A", "#1C6A93", "#8A5A00", "#6E4F8F", "#3E8E7E", "#B5654A", "#5E7A99", "#8C7A2E", "#5F8A3C", "#A0526D", "#4F6D7A"];
+const catColor = (id) => { const i = S.cats.findIndex((c) => c.id === id); return i < 0 ? "var(--line)" : PAL[i % PAL.length]; };
+const pct = (a, b) => (b ? `<bdi class="num">${Math.round((a / b) * 100)}%</bdi>` : "—");
+const k0 = (n) => `<bdi class="num">${Math.round(n || 0).toLocaleString("en-US")}</bdi>`;
+function catStrip(obj, total) {
+  return `<div class="gbar">${Object.entries(obj).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<i style="width:${(v / (total || 1)) * 100}%;background:${catColor(k)}" title="${esc(catName(k))}"></i>`).join("")}</div>`;
 }
-async function viewSum() {
+async function viewMonths() {
+  S.month = "";
   const m = $("#main");
-  m.innerHTML = `<div class="bar"><h2>${L("الملخص", "Summary")}</h2></div>${periodChips()}<div id="sumBody" style="margin-top:14px">${skel(4)}</div>`;
-  bindPeriod(viewSum);
-  const r = await api("summary", periodRange(S.period));
-  if (!r.ok) { $("#sumBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  m.innerHTML = `<div class="bar"><h2>${L("الشهور", "Months")}</h2></div><div id="mBody">${skel(3)}</div>`;
+  m.onclick = (e) => { const c = e.target.closest("[data-month]"); if (c) viewMonth(c.dataset.month); };
+  const r = S.monthsCache || (await api("months"));
+  if (S.tab !== "months" || S.month) return;
+  if (!r.ok) { $("#mBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  S.monthsCache = r;
+  const cur = S.today.slice(0, 7);
   const bal = S.balances.filter((b) => b.given || b.spent);
-  $("#sumBody").innerHTML = `<div class="kpis">
-      <div class="kpi"><span>${L("الدخل", "Income")}</span><b>${sar(r.income)}</b></div>
-      <div class="kpi"><span>${L("المصروفات", "Expenses")}</span><b>${sar(r.spent)}</b></div>
-      <div class="kpi ${r.net >= 0 ? "pos" : "neg"}"><span>${L("الصافي", "Net")}</span><b>${sar(r.net)}</b></div>
-      ${r.pending ? `<div class="kpi wait"><span>${L("بانتظار اعتمادك", "Awaiting your approval")}</span><b>${sar(r.pending)}</b></div>` : ""}
-    </div>
-    <div class="card"><h3>${L("المصروفات حسب البند", "Expenses by category")}</h3>${bars(r.byCat, catName)}</div>
-    <div class="card"><h3>${L("المصروفات حسب القسم", "Expenses by department")}</h3>${bars(r.bySec, (k) => (k === "-" ? L("عامة", "General") : secName(k)))}</div>
-    <div class="card"><h3>${L("الدخل حسب المصدر", "Income by source")}</h3>${bars(r.bySrc, (k) => SRC[k]?.() || k, "in")}</div>
-    ${bal.length ? `<div class="card"><h3>${L("العهد الحالية", "Custody now")}</h3>${bal.map((b) => `<div class="hbar"><span>${esc(teamName(b.teamId))}</span><span></span><span>${sar(b.left)}</span></div>`).join("")}</div>` : ""}`;
+  $("#mBody").innerHTML = (r.months.length ? `<div class="mgrid">${r.months.map((x, i) => {
+    const net = x.income - x.spent, prev = r.months[i + 1];
+    let delta = "";
+    if (x.month !== cur && prev && prev.month === addDays(x.month + "-01", -1).slice(0, 7)) {
+      const pn = prev.income - prev.spent, d = pn ? Math.round(((net - pn) / Math.abs(pn)) * 100) : 0;
+      delta = `<span class="delta ${d > 0 ? "up" : d < 0 ? "down" : "same"}">${d > 0 ? "↑" : d < 0 ? "↓" : "="} <bdi class="num">${Math.abs(d)}%</bdi></span>`;
+    }
+    return `<button class="mcard" data-month="${x.month}">
+      <div class="mh"><b>${esc(monthName(x.month))}</b>${x.month === cur ? `<span class="pill gold">${L("الشهر الحالي", "This month")}</span>` : ""}${x.pending ? `<span class="pill wait">${L("ينتظر اعتمادك", "Awaiting approval")}</span>` : ""}</div>
+      <div class="mbig"><b class="${net < 0 ? "neg" : ""}">${k0(net)}</b><span>${L("ر.س صافي", "SAR net")}</span>${delta}</div>
+      ${catStrip(x.expCat, x.spent)}
+      <div class="mstats"><div><b>${k0(x.income)}</b><span>${L("الدخل", "Income")}</span></div><div><b>${k0(x.spent)}</b><span>${L("المصروفات", "Expenses")}</span></div><div><b>${pct(x.spent, x.income)}</b><span>${L("من الدخل", "Of income")}</span></div></div>
+    </button>`;
+  }).join("")}</div>` : `<div class="list"><div class="empty">${L("لا توجد سجلات", "No records")}</div></div>`)
+  + (bal.length ? `<div class="card" style="margin-top:14px"><h3>${L("العهد الحالية", "Custody now")}</h3>${bal.map((b) => `<div class="hrow"><div class="nm">${esc(teamName(b.teamId))}</div><div></div><div class="val">${sar(b.left)}</div></div>`).join("")}</div>` : "");
+}
+async function viewMonth(mo) {
+  S.month = mo;
+  const m = $("#main"), from = mo + "-01", to = monthEnd(mo);
+  m.innerHTML = `<div class="bar"><button class="btn quiet" id="back">${L("→ الشهور", "← Months")}</button><h2>${esc(monthName(mo))}</h2></div><div id="mBody">${skel(4)}</div>`;
+  const [sum, ex, inc] = await Promise.all([api("summary", { from, to }), api("exp.list", { from, to }), api("inc.list", { from, to })]);
+  if (S.month !== mo || S.tab !== "months") return;
+  if (!sum.ok || !ex.ok || !inc.ok) { $("#mBody").innerHTML = `<div class="empty">${esc(sum.error || ex.error || inc.error)}</div>`; return; }
+  S.expRows = ex.rows; S.incRows = inc.rows;
+  const incCat = {}; inc.rows.filter((x) => x.status === "paid").forEach((x) => { const k = x.categoryId || "-"; incCat[k] = (incCat[k] || 0) + x.amount; });
+  const kpis = `<div class="kpis">
+    <div class="kpi"><span>${L("الدخل", "Income")}</span><b>${sar(sum.income)}</b><small class="hint">${L(`${inc.rows.length} طلب`, `${inc.rows.length} orders`)}</small></div>
+    <div class="kpi"><span>${L("المصروفات", "Expenses")}</span><b>${sar(sum.spent)}</b><small class="hint">${L(`${ex.rows.filter((x) => x.status === "approved").length} مستند`, `${ex.rows.filter((x) => x.status === "approved").length} documents`)}</small></div>
+    <div class="kpi ${sum.net >= 0 ? "pos" : "neg"}"><span>${L("الصافي", "Net")}</span><b>${sar(sum.net)}</b><small class="hint">${L("المصروف", "Spent")} ${pct(sum.spent, sum.income)} ${L("من الدخل", "of income")}</small></div>
+    ${sum.pending ? `<div class="kpi wait"><span>${L("بانتظار اعتمادك", "Awaiting your approval")}</span><b>${sar(sum.pending)}</b></div>` : ""}</div>`;
+  const hrows = (obj, nameOf, color) => { const rows = Object.entries(obj).sort((a, b) => b[1] - a[1]); const max = rows[0]?.[1] || 1;
+    return rows.length ? rows.map(([k, v]) => `<div class="hrow"><div class="nm">${esc(nameOf(k))}</div><div class="hb"><i style="width:${Math.max(2, (v / max) * 100)}%;background:${color(k)}"></i></div><div class="val">${sar(v)}</div></div>`).join("") : `<p class="hint">${L("لا شيء", "Nothing")}</p>`; };
+  const byExp = `<div class="card"><h3>${L("المصروفات حسب البند", "Expenses by category")}</h3>${hrows(sum.byCat, catName, catColor)}</div>`;
+  const byInc = `<div class="card"><h3>${L("الدخل حسب التصنيف", "Income by category")}</h3>${hrows(incCat, (k) => (k === "-" ? L("بدون تصنيف", "Uncategorised") : catName(k)), () => "var(--gold)")}</div>`;
+  const bySec = Object.keys(sum.bySec).some((k) => k !== "-") ? `<div class="card"><h3>${L("المصروفات حسب القسم", "Expenses by department")}</h3>${hrows(sum.bySec, (k) => (k === "-" ? L("عامة", "General") : secName(k)), () => "var(--green-2)")}</div>` : "";
+  // days of the month: income and expenses side by side
+  const last = Number(to.slice(8)), dayv = Array.from({ length: last }, (_, i) => sum.days[`${mo}-${String(i + 1).padStart(2, "0")}`] || { in: 0, out: 0 });
+  const top = Math.max(1, ...dayv.map((d) => Math.max(d.in, d.out)));
+  const byDay = `<div class="card"><h3>${L("أيام الشهر", "Days of the month")}</h3><div class="glegend"><span><i style="background:var(--gold)"></i>${L("الدخل", "Income")}</span><span><i style="background:var(--green-2)"></i>${L("المصروفات", "Expenses")}</span></div>
+    <div class="dchart">${dayv.map((d, i) => { const ds = `${mo}-${String(i + 1).padStart(2, "0")}`; return `<div class="${ds > S.today ? "f" : ""}" title="${esc(dayLabel(ds))}: ${n2(d.in)} / ${n2(d.out)}"><span><i class="in" style="height:${d.in ? Math.max(4, (d.in / top) * 100) : 0}%"></i><i style="height:${d.out ? Math.max(4, (d.out / top) * 100) : 0}%"></i></span></div>`; }).join("")}</div>
+    <div class="dlab">${dayv.map((_, i) => `<span class="num">${(i + 1) % 5 === 0 || i === 0 ? i + 1 : ""}</span>`).join("")}</div></div>`;
+  const big = [...ex.rows].filter((x) => x.status === "approved").sort((a, b) => b.amount - a.amount);
+  const expList = `<details class="card" ${ex.rows.some((x) => x.status === "pending") ? "open" : ""}><summary><b>${L("مستندات المصروفات", "Expense documents")}</b> <span class="pill num">${ex.rows.length}</span></summary><div class="list" style="margin-top:10px">${[...ex.rows.filter((x) => x.status === "pending"), ...big, ...ex.rows.filter((x) => x.status === "rejected")].map(expRow).join("") || `<div class="empty">—</div>`}</div></details>`;
+  const incList = `<details class="card"><summary><b>${L("طلبات الدخل", "Income orders")}</b> <span class="pill num">${inc.rows.length}</span></summary><div class="list" style="margin-top:10px">${inc.rows.map(incRow).join("") || `<div class="empty">—</div>`}</div></details>`;
+  $("#mBody").innerHTML = kpis + `<div class="two-col"><div>${byExp}${bySec}${byInc}</div><div>${byDay}${expList}${incList}</div></div>`;
+  m.onclick = (e) => {
+    if (e.target.closest("#back")) return viewMonths();
+    const b = e.target.closest("[data-exp]"); if (b) return expView(S.expRows.find((x) => x.id === b.dataset.exp));
+    const c = e.target.closest("[data-inc]"); if (c) return incOpen(c.dataset.inc);
+  };
 }
 
 // ---------- expenses ----------
@@ -405,6 +485,15 @@ function custForm(teamId, back) {
   };
 }
 
+const brandName = (id) => S.brands.find((b) => b.id === id)?.name || id;
+function incRow(x) {
+  return `<button class="row" data-inc="${x.id}"><span class="who">${esc(x.categoryId ? catName(x.categoryId) : x.customer || L("دخل", "Income"))} <span class="pill ${x.source === "manual" ? "off" : "sky"}">${SRC[x.source]?.() || x.source}</span>${x.status === "refunded" ? ` <span class="pill bad">${L("مسترجع", "Refunded")}</span>` : ""}</span>
+    <span class="amt">${sar(x.amount)}<small class="hint">${x.ref ? `<bdi class="num">${esc(x.ref)}</bdi>` : ""}</small></span><span class="sub">${esc(brandName(x.brandId))}${x.customer ? " · " + esc(x.customer) : ""}${x.note ? " · " + esc(x.note) : ""}</span></button>`;
+}
+function incOpen(id) {
+  const x = (S.incRows || []).find((y) => y.id === id);
+  if (x?.source === "manual") incForm(x); else toast(L("دخل المتجر يتعدل من المتجر", "Store income is changed in the store"));
+}
 // ---------- income ----------
 async function viewInc() {
   const m = $("#main");
@@ -415,13 +504,11 @@ async function viewInc() {
   if (!r.ok) { $("#iBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   S.incRows = r.rows;
   if (!r.rows.length) { $("#iBody").innerHTML = `<div class="empty">${L("ما فيه دخل في هذه الفترة", "No income in this period")}</div>`; return; }
-  const brandName = (id) => S.brands.find((b) => b.id === id)?.name || id;
   const byDay = {};
   for (const x of r.rows) (byDay[x.date] ??= []).push(x);
   $("#iBody").innerHTML = Object.entries(byDay).map(([d, rows]) => `<div class="day"><span>${dayLabel(d)}</span><span>${sar(rows.filter((x) => x.status === "paid").reduce((s, x) => s + x.amount, 0))}</span></div>
-    <div class="list">${rows.map((x) => `<button class="row" data-inc="${x.id}"><span class="who">${esc(x.customer || (x.categoryId ? catName(x.categoryId) : L("دخل", "Income")))} <span class="pill ${x.source === "manual" ? "off" : "sky"}">${SRC[x.source]?.() || x.source}</span>${x.status === "refunded" ? ` <span class="pill bad">${L("مسترجع", "Refunded")}</span>` : ""}</span>
-      <span class="amt">${sar(x.amount)}</span><span class="sub">${esc(brandName(x.brandId))}${x.ref ? ` · <bdi class="num">${esc(x.ref)}</bdi>` : ""}${x.note ? " · " + esc(x.note) : ""}</span></button>`).join("")}</div>`).join("");
-  $("#iBody").onclick = (e) => { const b = e.target.closest("[data-inc]"); if (!b) return; const x = S.incRows.find((y) => y.id === b.dataset.inc); if (x?.source === "manual") incForm(x); else toast(L("دخل المتجر يتعدل من المتجر", "Store income is changed in the store")); };
+    <div class="list">${rows.map(incRow).join("")}</div>`).join("");
+  $("#iBody").onclick = (e) => { const b = e.target.closest("[data-inc]"); if (b) incOpen(b.dataset.inc); };
 }
 function incForm(x = null) {
   const d = $("#dlg");
@@ -501,6 +588,7 @@ function itemForm(i = null) {
 
 // ---------- start ----------
 async function refreshBoot() {
+  S.monthsCache = null;
   const [b, p] = await Promise.all([api("boot"), api("exp.list", { status: "pending" })]);
   if (!b.ok) return false;
   Object.assign(S, { cats: b.cats, items: b.items, teams: b.teams, sections: b.sections, brands: b.brands, balances: b.balances, today: b.today });
