@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<script>try{if(localStorage.getItem("darak_ops_theme")==="dark")document.documentElement.dataset.theme="dark"}catch{}</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0F3D2E">
+<title>دارك | المالية</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --green:#0F3D2E; --green-2:#1C5743; --leaf:#E7F0EA; --gold:#B8923A; --gold-soft:#F6EFDD; --gold-ink:#6E5417;
+  --paper:#FFFFFF; --mist:#F4F7F5; --ink:#14211B; --muted:#5C6B63; --line:#DCE5DF;
+  --danger:#A3261C; --danger-soft:#FBEAE8; --warn:#8A5A00; --warn-soft:#FFF3D6; --sky:#1C6A93; --sky-soft:#E3F2FB; --off:#ECEFED;
+  --r:10px; --accent:var(--green); --head:var(--green);
+}
+[data-theme=dark]{
+  --paper:#18211D; --mist:#101714; --ink:#E6EEE9; --muted:#9DB0A5; --line:#2A3A33; --leaf:#1E3229; --accent:#7CC4A1;
+  --gold-soft:#33291A; --gold-ink:#E3C77E; --danger-soft:#3A1E1B; --danger:#F08B80; --warn-soft:#3A2F14; --warn:#E8C36A; --sky-soft:#16303F; --sky:#8CC8EA; --off:#222C28; --head:#0B2B20;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--mist);color:var(--ink);font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;font-size:16px;line-height:1.6}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+header.top{background:var(--head);color:#fff;padding:14px 20px 0;position:sticky;top:0;z-index:5}
+.brand{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.brand b{font-size:24px;font-weight:600}
+.brand span{color:#E3C77E;font-size:14px}
+.brand .tools{margin-inline-start:auto;display:flex;gap:6px}
+.brand .tools a,.brand .tools button{background:none;border:1px solid #3B6B58;color:#CFE0D6;border-radius:999px;padding:2px 10px;font-size:13px;text-decoration:none}
+nav.tabs{display:flex;gap:4px;margin-top:10px;overflow-x:auto;scrollbar-width:none}
+nav.tabs::-webkit-scrollbar{display:none}
+nav.tabs button{background:none;border:0;color:#CFE0D6;padding:10px 14px;border-bottom:3px solid transparent;white-space:nowrap;font-weight:500}
+nav.tabs button[aria-selected=true]{color:#fff;border-bottom-color:var(--gold)}
+nav.tabs .dot{display:inline-block;min-width:18px;padding:0 5px;margin-inline-start:4px;border-radius:999px;background:var(--gold);color:#14211B;font-size:12px;line-height:18px;text-align:center}
+main{max-width:980px;margin:0 auto;padding:18px 16px 110px;min-height:60vh}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.bar h2{font-size:20px;font-weight:600;margin:0;margin-inline-end:auto}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:6px 14px;font-size:14px}
+.chip[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
+.btn{border:1px solid var(--green);background:var(--green);color:#fff;border-radius:var(--r);padding:9px 16px;font-weight:500}
+.btn.ghost{background:var(--paper);color:var(--accent)}
+.btn.quiet{border-color:var(--line);background:var(--paper);color:var(--ink)}
+.btn.danger{border-color:var(--danger);background:var(--paper);color:var(--danger)}
+.btn:disabled{opacity:.5;cursor:default}
+.list{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);width:100%;text-align:start;background:none;border-inline:0;border-top:0}
+.row:last-child{border-bottom:0}
+button.row:hover{background:var(--mist)}
+.row .who{font-weight:500}
+.row .sub{color:var(--muted);font-size:14px}
+.row .amt{grid-row:1 / span 2;grid-column:2;text-align:end;font-weight:600}
+.row .amt small{display:block;font-weight:400}
+.day{font-size:14px;color:var(--muted);margin:18px 0 6px;font-weight:500;display:flex;justify-content:space-between}
+.pill{font-size:12.5px;border-radius:999px;padding:2px 10px;background:var(--leaf);color:var(--accent);white-space:nowrap}
+.pill.wait{background:var(--warn-soft);color:var(--warn)}
+.pill.off{background:var(--off);color:var(--muted)}
+.pill.bad{background:var(--danger-soft);color:var(--danger)}
+.pill.sky{background:var(--sky-soft);color:var(--sky)}
+.pill.gold{background:var(--gold-soft);color:var(--gold-ink)}
+.empty{padding:28px 16px;text-align:center;color:var(--muted)}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin-bottom:12px}
+.card h3{margin:0 0 8px;font-size:16px;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.kpi span{display:block;color:var(--muted);font-size:13.5px}
+.kpi b{display:block;font-size:22px;font-weight:600;margin-top:2px}
+.kpi.pos b{color:var(--accent)} .kpi.neg b{color:var(--danger)} .kpi.wait b{color:var(--warn)}
+.hbar{display:grid;grid-template-columns:minmax(90px,140px) 1fr auto;gap:10px;align-items:center;padding:5px 0;font-size:14.5px}
+.hbar .track{height:10px;background:var(--mist);border-radius:999px;overflow:hidden}
+.hbar .fill{height:100%;background:var(--green-2);border-radius:999px}
+.hbar .fill.in{background:var(--gold)}
+.teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.team{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.team b{font-size:16px}
+.team .left{font-size:24px;font-weight:600;margin:4px 0}
+.team .left.neg{color:var(--danger)}
+.team .meta{color:var(--muted);font-size:13.5px}
+.team .acts{display:flex;gap:6px;margin-top:8px}
+.fab{position:fixed;inset-inline-end:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:6;border:0;border-radius:999px;background:var(--gold);color:#14211B;font-weight:600;padding:14px 22px;box-shadow:0 6px 18px rgba(0,0,0,.18);font-size:16px}
+dialog{border:0;border-radius:14px;padding:0;width:min(560px,96vw);max-height:92vh;background:var(--paper);color:var(--ink)}
+dialog::backdrop{background:rgba(10,20,15,.45)}
+.dlg{padding:18px}
+.dlg h3{margin:0 0 12px;font-size:18px;font-weight:600}
+.f{display:grid;gap:4px;margin-bottom:12px}
+.f>span{font-size:14px;color:var(--muted)}
+.f input,.f select,.f textarea{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;background:var(--paper);width:100%}
+.f textarea{min-height:64px;resize:vertical}
+.big{font-size:28px!important;font-weight:600;text-align:center}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.acts .grow{margin-inline-end:auto}
+.photo-in{display:flex;gap:10px;align-items:center}
+.photo-in img{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.err{color:var(--danger);font-size:14px;min-height:20px}
+#toast{position:fixed;inset-inline:0;bottom:84px;display:flex;justify-content:center;pointer-events:none;z-index:20}
+#toast div{background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:999px;font-size:14px}
+.gate{max-width:380px;margin:12vh auto;text-align:center;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:28px 22px}
+.gate b{font-size:28px;color:var(--accent);display:block}
+.gate span{color:var(--gold-ink)}
+.hint{color:var(--muted);font-size:14px}
+.skel{height:64px;border-radius:var(--r);background:linear-gradient(90deg,var(--paper),var(--mist),var(--paper));background-size:200% 100%;animation:sk 1.2s infinite;margin-bottom:10px}
+@keyframes sk{to{background-position:-200% 0}}
+@media (max-width:560px){.two{grid-template-columns:1fr}.brand b{font-size:21px}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" aria-live="polite"></div>
+<dialog id="dlg"></dialog>
+<script>
+"use strict";
+const API = "https://cpnrvasipnjylkbfftjg.supabase.co/functions/v1/fin";
+const AUTH = "https://cpnrvasipnjylkbfftjg.supabase.co/functions/v1/remindpanel";
+const GOOGLE_CLIENT = "390853016893-milddm6fg81n27nof6oohha3rrnboi9q.apps.googleusercontent.com";
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const EN = (() => { try { return localStorage.getItem("darak_ops_lang") === "en"; } catch { return false; } })();
+const L = (ar, en) => (EN ? en : ar);
+document.documentElement.lang = EN ? "en-GB" : "ar";
+document.documentElement.dir = EN ? "ltr" : "rtl";
+let token = "";
+try { token = localStorage.getItem("darak_ops_t") || ""; } catch {}
+
+async function call(url, op, args = {}) {
+  let r;
+  try { r = await fetch(url, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ op, ...args, token }) }); }
+  catch { return { ok: false, error: L("تعذر الاتصال. تحقق من الإنترنت وحاول مرة ثانية.", "Unable to connect. Please check your connection and try again.") }; }
+  if (r.status === 401) { gate(!!token); return { ok: false, error: "" }; }
+  return r.json().catch(() => ({ ok: false, error: L("رد غير مفهوم من الخادم", "The server returned an unexpected response") }));
+}
+const api = (op, args) => call(API, op, args);
+function toast(t) { const el = $("#toast"); el.innerHTML = `<div>${esc(t)}</div>`; clearTimeout(toast.t); toast.t = setTimeout(() => (el.innerHTML = ""), 2600); }
+
+// ---------- sign-in: the platform's Google sign-in; fin itself checks the email is on its own list ----------
+function gate(expired) {
+  try { if (expired) localStorage.removeItem("darak_ops_t"); } catch {}
+  token = "";
+  $("#app").innerHTML = `<div class="gate"><b>${L("دارك", "Darak")}</b><span>${L("المالية", "Finance")}</span>
+    <p>${expired ? L("سجّل دخولك بحساب مسموح له بالمالية.", "Please sign in with an account allowed to use Finance.") : L("مساحة المالية", "Finance workspace")}</p>
+    <div id="gsi" style="display:flex;justify-content:center;margin:18px 0 6px"></div><p id="gsiMsg" class="hint"></p></div>`;
+  const go = () => {
+    google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT,
+      callback: async (res) => {
+        $("#gsiMsg").textContent = L("جاري التحقق…", "Checking…");
+        const r = await call(AUTH, "auth.google", { credential: res.credential });
+        if (!r.ok) { $("#gsiMsg").textContent = r.error || L("تعذر الدخول", "Unable to sign in"); return; }
+        try { localStorage.setItem("darak_ops_t", r.token); } catch {}
+        location.reload();
+      },
+    });
+    google.accounts.id.renderButton($("#gsi"), { theme: "outline", size: "large", shape: "pill", text: "signin_with", locale: EN ? "en" : "ar" });
+  };
+  if (window.google?.accounts?.id) return go();
+  const sc = document.createElement("script");
+  sc.src = "https://accounts.google.com/gsi/client"; sc.async = true; sc.onload = go;
+  document.head.appendChild(sc);
+}
+
+// ---------- helpers ----------
+const S = { cats: [], items: [], teams: [], sections: [], brands: [], balances: [], tab: "sum", period: "month", from: "", to: "", today: "" };
+const digits = (v) => String(v ?? "").replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/٫/g, ".").replace(/[,،\s]/g, "");
+const n2 = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
+const sar = (n) => `<bdi class="num">${n2(n)}</bdi> ${L("ر.س", "SAR")}`;
+const catOf = (id) => S.cats.find((c) => c.id === id);
+const catName = (id) => { const c = catOf(id); return c ? (EN ? c.en || c.ar : c.ar) : L("بدون بند", "Uncategorised"); };
+const teamName = (id) => S.teams.find((t) => t.id === id)?.name || "";
+const secName = (id) => { const s = S.sections.find((x) => x.id === id); return s ? `${s.emoji || ""} ${EN ? s.en || s.ar : s.ar}`.trim() : ""; };
+const itemOf = (id) => S.items.find((i) => i.id === id);
+const SRC = { manual: () => L("يدوي", "Manual"), salla: () => L("سلة", "Salla"), zid: () => L("زد", "Zid"), gateway: () => L("بوابة دفع", "Payment gateway") };
+const DAYS = EN ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] : ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+function dayLabel(d) {
+  const diff = Math.round((Date.parse(d) - Date.parse(S.today)) / 86400000);
+  const pre = diff === 0 ? L("اليوم، ", "Today, ") : diff === -1 ? L("أمس، ", "Yesterday, ") : "";
+  return `${pre}${DAYS[new Date(d + "T12:00:00Z").getUTCDay()]} ${d.slice(8)}/${d.slice(5, 7)}`;
+}
+function addDays(d, k) { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + k); return x.toISOString().slice(0, 10); }
+function periodRange(p) {
+  const t = S.today;
+  if (p === "week") { const dow = new Date(t + "T12:00:00Z").getUTCDay(); return { from: addDays(t, -dow), to: t }; }
+  if (p === "last") { const first = t.slice(0, 8) + "01"; const end = addDays(first, -1); return { from: end.slice(0, 8) + "01", to: end }; }
+  if (p === "custom") return { from: S.from || t.slice(0, 8) + "01", to: S.to || t };
+  return { from: t.slice(0, 8) + "01", to: t };
+}
+const periodChips = () => `<div class="chips">${[["week", L("هذا الأسبوع", "This week")], ["month", L("هذا الشهر", "This month")], ["last", L("الشهر الماضي", "Last month")], ["custom", L("فترة", "Dates")]]
+  .map(([k, t]) => `<button class="chip" data-period="${k}" aria-pressed="${S.period === k}">${t}</button>`).join("")}</div>
+  ${S.period === "custom" ? `<div class="two" style="margin-top:8px"><label class="f"><span>${L("من", "From")}</span><input type="date" id="pFrom" value="${periodRange("custom").from}"></label><label class="f"><span>${L("إلى", "To")}</span><input type="date" id="pTo" value="${periodRange("custom").to}"></label></div>` : ""}`;
+const skel = (n = 3) => Array.from({ length: n }, () => `<div class="skel"></div>`).join("");
+
+// ---------- shell ----------
+let pendingCount = 0;
+function shell() {
+  const tabs = [["sum", L("الملخص", "Summary")], ["exp", L("المصروفات", "Expenses")], ["cust", L("العهد", "Custody")], ["inc", L("الدخل", "Income")], ["set", L("الإعدادات", "Settings")]];
+  $("#app").innerHTML = `<header class="top"><div class="brand"><b>${L("دارك", "Darak")}</b><span>${L("المالية", "Finance")}</span>
+    <div class="tools"><a href="/">${L("العمليات", "Operations")}</a><button id="lang">${EN ? "عربي" : "English"}</button></div></div>
+    <nav class="tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${t}${k === "exp" && pendingCount ? `<span class="dot num">${pendingCount}</span>` : ""}</button>`).join("")}</nav></header>
+    <main id="main"></main><button class="fab" id="fab">+ ${L("مصروف", "Expense")}</button>`;
+  $("#lang").onclick = () => { try { localStorage.setItem("darak_ops_lang", EN ? "ar" : "en"); } catch {} location.reload(); };
+  $(".tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { S.tab = b.dataset.tab; shell(); } };
+  $("#fab").onclick = () => expForm();
+  draw();
+}
+function draw() { ({ sum: viewSum, exp: viewExp, cust: viewCust, inc: viewInc, set: viewSet })[S.tab](); }
+function bindPeriod(redraw) {
+  $("#main").querySelectorAll("[data-period]").forEach((b) => (b.onclick = () => { S.period = b.dataset.period; redraw(); }));
+  const f = $("#pFrom"), t = $("#pTo");
+  if (f) f.onchange = t.onchange = () => { S.from = f.value; S.to = t.value; redraw(); };
+}
+
+// ---------- summary ----------
+function bars(obj, nameOf, cls = "") {
+  const rows = Object.entries(obj).sort((a, b) => b[1] - a[1]);
+  if (!rows.length) return `<p class="hint">${L("لا شيء في هذه الفترة", "Nothing in this period")}</p>`;
+  const max = rows[0][1] || 1;
+  return rows.map(([k, v]) => `<div class="hbar"><span>${esc(nameOf(k))}</span><div class="track"><div class="fill ${cls}" style="width:${Math.max(3, (v / max) * 100)}%"></div></div><span>${sar(v)}</span></div>`).join("");
+}
+async function viewSum() {
+  const m = $("#main");
+  m.innerHTML = `<div class="bar"><h2>${L("الملخص", "Summary")}</h2></div>${periodChips()}<div id="sumBody" style="margin-top:14px">${skel(4)}</div>`;
+  bindPeriod(viewSum);
+  const r = await api("summary", periodRange(S.period));
+  if (!r.ok) { $("#sumBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  const bal = S.balances.filter((b) => b.given || b.spent);
+  $("#sumBody").innerHTML = `<div class="kpis">
+      <div class="kpi"><span>${L("الدخل", "Income")}</span><b>${sar(r.income)}</b></div>
+      <div class="kpi"><span>${L("المصروفات", "Expenses")}</span><b>${sar(r.spent)}</b></div>
+      <div class="kpi ${r.net >= 0 ? "pos" : "neg"}"><span>${L("الصافي", "Net")}</span><b>${sar(r.net)}</b></div>
+      ${r.pending ? `<div class="kpi wait"><span>${L("بانتظار اعتمادك", "Awaiting your approval")}</span><b>${sar(r.pending)}</b></div>` : ""}
+    </div>
+    <div class="card"><h3>${L("المصروفات حسب البند", "Expenses by category")}</h3>${bars(r.byCat, catName)}</div>
+    <div class="card"><h3>${L("المصروفات حسب القسم", "Expenses by department")}</h3>${bars(r.bySec, (k) => (k === "-" ? L("عامة", "General") : secName(k)))}</div>
+    <div class="card"><h3>${L("الدخل حسب المصدر", "Income by source")}</h3>${bars(r.bySrc, (k) => SRC[k]?.() || k, "in")}</div>
+    ${bal.length ? `<div class="card"><h3>${L("العهد الحالية", "Custody now")}</h3>${bal.map((b) => `<div class="hbar"><span>${esc(teamName(b.teamId))}</span><span></span><span>${sar(b.left)}</span></div>`).join("")}</div>` : ""}`;
+}
+
+// ---------- expenses ----------
+let expFilter = "all";
+async function viewExp() {
+  const m = $("#main");
+  m.innerHTML = `<div class="bar"><h2>${L("المصروفات", "Expenses")}</h2>
+    <div class="chips"><button class="chip" data-f="all" aria-pressed="${expFilter === "all"}">${L("الكل", "All")}</button><button class="chip" data-f="pending" aria-pressed="${expFilter === "pending"}">${L("بانتظار اعتمادك", "Awaiting approval")}</button></div></div>
+    ${expFilter === "all" ? periodChips() : ""}<div id="expBody" style="margin-top:14px">${skel(5)}</div>`;
+  m.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { expFilter = b.dataset.f; viewExp(); }));
+  bindPeriod(viewExp);
+  const r = await api("exp.list", expFilter === "pending" ? { status: "pending" } : periodRange(S.period));
+  if (!r.ok) { $("#expBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  S.expRows = r.rows;
+  if (!r.rows.length) { $("#expBody").innerHTML = `<div class="empty">${expFilter === "pending" ? L("ما فيه مصروفات تنتظر اعتمادك", "Nothing awaiting your approval") : L("ما فيه مصروفات في هذه الفترة", "No expenses in this period")}</div>`; return; }
+  const byDay = {};
+  for (const x of r.rows) (byDay[x.date] ??= []).push(x);
+  $("#expBody").innerHTML = Object.entries(byDay).map(([d, rows]) => { const tot = rows.filter((x) => x.status === "approved").reduce((s, x) => s + x.amount, 0); return `<div class="day"><span>${dayLabel(d)}</span><span>${tot ? sar(tot) : ""}</span></div>
+    <div class="list">${rows.map(expRow).join("")}</div>`; }).join("");
+  $("#expBody").onclick = (e) => { const b = e.target.closest("[data-exp]"); if (b) expView(S.expRows.find((x) => x.id === b.dataset.exp)); };
+}
+function expRow(x) {
+  const st = x.status === "pending" ? `<span class="pill wait">${L("بانتظار اعتمادك", "Awaiting approval")}</span>` : x.status === "rejected" ? `<span class="pill bad">${L("مرفوض", "Rejected")}</span>` : "";
+  const it = itemOf(x.itemId);
+  const bits = [x.paidFrom === "custody" ? `${L("عهدة", "Custody")} · ${esc(teamName(x.teamId))}` : "", secName(x.sectionId), x.photo ? "📎" : "", x.note ? esc(x.note) : ""].filter(Boolean).join(" · ");
+  return `<button class="row" data-exp="${x.id}"><span class="who">${esc(catName(x.categoryId))}${it ? ` · ${esc(it.name)}${x.qty ? ` × <bdi class="num">${n2(x.qty)}</bdi>` : ""}` : ""} ${st}</span>
+    <span class="amt">${sar(x.amount)}<small class="hint">#<bdi class="num">${x.no}</bdi></small></span><span class="sub">${bits || "&nbsp;"}</span></button>`;
+}
+function expView(x) {
+  if (!x) return;
+  const d = $("#dlg");
+  d.innerHTML = `<div class="dlg"><h3>${esc(catName(x.categoryId))} · ${sar(x.amount)}</h3>
+    <p class="hint">#<bdi class="num">${x.no}</bdi> · ${dayLabel(x.date)}${x.by === "leader" ? ` · ${L("من قائد الفريق", "From the team leader")}` : ""}</p>
+    ${x.paidFrom === "custody" ? `<p>${L("من عهدة", "From the custody of")} ${esc(teamName(x.teamId))}</p>` : ""}
+    ${x.note ? `<p>${esc(x.note)}</p>` : ""}${x.rejectReason ? `<p class="err">${esc(x.rejectReason)}</p>` : ""}
+    <div id="ph"></div>
+    <div class="acts">${x.status === "pending" ? `<button class="btn" id="ok">${L("اعتماد", "Approve")}</button><button class="btn danger" id="no">${L("رفض", "Reject")}</button>` : `<button class="btn quiet" id="ed">${L("تعديل", "Edit")}</button>`}
+    <button class="btn quiet grow" id="cl">${L("إغلاق", "Close")}</button><button class="btn danger" id="del">${L("حذف", "Delete")}</button></div></div>`;
+  d.showModal();
+  if (x.photo) api("exp.photo", { id: x.id }).then((r) => { if (r.ok && $("#ph")) $("#ph").innerHTML = /\.pdf/i.test(r.url) ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${L("فتح الفاتورة", "Open the receipt")}</a>` : `<a href="${esc(r.url)}" target="_blank" rel="noopener"><img src="${esc(r.url)}" alt="" style="max-width:100%;border-radius:8px;margin:6px 0"></a>`; });
+  $("#cl").onclick = () => d.close();
+  if ($("#ed")) $("#ed").onclick = () => { d.close(); expForm(x); };
+  const review = async (approve) => {
+    let reason = "";
+    if (!approve) { reason = prompt(L("سبب الرفض (اختياري)", "Reason (optional)")) ?? null; if (reason === null) return; }
+    const r = await api("exp.review", { id: x.id, approve, reason });
+    if (!r.ok) return toast(r.error);
+    d.close(); toast(approve ? L("انعتمد", "Approved") : L("انرفض", "Rejected")); await refreshBoot(); draw();
+  };
+  if ($("#ok")) $("#ok").onclick = () => review(true);
+  if ($("#no")) $("#no").onclick = () => review(false);
+  $("#del").onclick = async () => {
+    if (!confirm(L("تحذف هذا المصروف؟", "Delete this expense?"))) return;
+    const r = await api("exp.delete", { id: x.id });
+    if (!r.ok) return toast(r.error);
+    d.close(); toast(L("انحذف", "Deleted")); await refreshBoot(); draw();
+  };
+}
+// a photo is shrunk in the browser before it is sent
+function shrink(file) {
+  return new Promise((res) => {
+    if (!/^image\//.test(file.type)) { const fr = new FileReader(); fr.onload = () => res({ data: fr.result, type: file.type }); fr.readAsDataURL(file); return; }
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      res({ data: c.toDataURL("image/jpeg", 0.82), type: "image/jpeg" });
+    };
+    img.src = URL.createObjectURL(file);
+  });
+}
+function expForm(x = null) {
+  const d = $("#dlg");
+  const cats = S.cats.filter((c) => c.kind === "expense" && (c.active || c.id === x?.categoryId));
+  const teams = S.teams.filter((t) => t.active || t.id === x?.teamId);
+  const st = { cat: x?.categoryId || "", photo: null };
+  d.innerHTML = `<form class="dlg" id="ef"><h3>${x ? L("تعديل مصروف", "Edit expense") : L("مصروف جديد", "New expense")}</h3>
+    <label class="f"><span>${L("المبلغ", "Amount")}</span><input class="big num" id="amt" inputmode="decimal" autocomplete="off" value="${x ? x.amount : ""}" required></label>
+    <div class="f"><span>${L("البند", "Category")}</span><div class="chips" id="cats">${cats.map((c) => `<button type="button" class="chip" data-c="${c.id}" aria-pressed="${st.cat === c.id}">${esc(EN ? c.en || c.ar : c.ar)}</button>`).join("")}</div></div>
+    <div id="itemBox"></div>
+    <div class="two">
+      <label class="f"><span>${L("الدفع من", "Paid from")}</span><select id="from"><option value="company">${L("الشركة", "The company")}</option>${teams.map((t) => `<option value="${t.id}" ${x?.paidFrom === "custody" && x.teamId === t.id ? "selected" : ""}>${L("عهدة", "Custody")}: ${esc(t.name)}</option>`).join("")}</select></label>
+      <label class="f"><span>${L("التاريخ", "Date")}</span><input type="date" id="dt" max="${S.today}" value="${x?.date || S.today}"></label>
+    </div>
+    <div class="two">
+      <label class="f"><span>${L("القسم", "Department")}</span><select id="sec"><option value="">${L("عام", "General")}</option>${S.sections.filter((s) => s.active || s.id === x?.sectionId).map((s) => `<option value="${s.id}" ${x?.sectionId === s.id ? "selected" : ""}>${esc(secName(s.id))}</option>`).join("")}</select></label>
+      <label class="f"><span>${L("الفريق", "Team")}</span><select id="team"><option value="">—</option>${teams.map((t) => `<option value="${t.id}" ${x?.paidFrom !== "custody" && x?.teamId === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
+    </div>
+    <label class="f"><span>${L("ملاحظة", "Note")}</span><textarea id="note" maxlength="600">${esc(x?.note || "")}</textarea></label>
+    <div class="f"><span>${L("صورة الفاتورة", "Receipt photo")}</span><div class="photo-in"><input type="file" id="pic" accept="image/*,application/pdf" capture="environment"><span id="picV">${x?.photo ? "📎" : ""}</span></div></div>
+    <p class="err" id="er"></p>
+    <div class="acts"><button class="btn" id="sv">${L("حفظ", "Save")}</button><button type="button" class="btn quiet" id="cx">${L("إلغاء", "Cancel")}</button></div></form>`;
+  d.showModal();
+  if (!x) setTimeout(() => $("#amt").focus(), 50);
+  const drawItems = () => {
+    const its = S.items.filter((i) => i.categoryId === st.cat && (i.active || i.id === x?.itemId));
+    $("#itemBox").innerHTML = its.length ? `<div class="two"><label class="f"><span>${L("الصنف", "Item")}</span><select id="item"><option value="">—</option>${its.map((i) => `<option value="${i.id}" ${x?.itemId === i.id ? "selected" : ""}>${esc(i.name)}${i.unit ? ` (${esc(i.unit)})` : ""}${i.lastPrice != null ? ` · ${L("آخر سعر", "last price")} ${n2(i.lastPrice)}` : ""}</option>`).join("")}</select></label>
+      <label class="f"><span>${L("الكمية", "Quantity")}</span><input id="qty" class="num" inputmode="decimal" value="${x?.qty ?? ""}"></label></div>` : "";
+  };
+  drawItems();
+  const teamBox = () => ($("#team").closest(".f").hidden = $("#from").value !== "company");
+  teamBox(); $("#from").onchange = teamBox;
+  $("#cats").onclick = (e) => { const b = e.target.closest("[data-c]"); if (!b) return; st.cat = b.dataset.c; $("#cats").querySelectorAll("[data-c]").forEach((c) => c.setAttribute("aria-pressed", c.dataset.c === st.cat)); drawItems(); };
+  $("#pic").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; st.photo = await shrink(f); $("#picV").innerHTML = /^data:image/.test(st.photo.data) ? `<img src="${st.photo.data}" alt="">` : "📎"; };
+  $("#cx").onclick = () => d.close();
+  $("#ef").onsubmit = async (e) => {
+    e.preventDefault();
+    const from = $("#from").value;
+    const body = { id: x?.id, amount: digits($("#amt").value), categoryId: st.cat, date: $("#dt").value, sectionId: $("#sec").value, note: $("#note").value,
+      paidFrom: from === "company" ? "company" : "custody", teamId: from === "company" ? $("#team").value : from,
+      itemId: $("#item")?.value || "", qty: digits($("#qty")?.value || "") };
+    if (st.photo) { body.photoData = st.photo.data; body.photoType = st.photo.type; }
+    $("#sv").disabled = true;
+    const r = await api("exp.save", body);
+    $("#sv").disabled = false;
+    if (!r.ok) { $("#er").textContent = r.error; return; }
+    d.close(); toast(L("انحفظ", "Saved")); await refreshBoot(); draw();
+  };
+}
+
+// ---------- custody ----------
+async function viewCust() {
+  const m = $("#main");
+  const teams = S.teams.filter((t) => t.active || S.balances.some((b) => b.teamId === t.id));
+  m.innerHTML = `<div class="bar"><h2>${L("العهد", "Custody")}</h2></div>
+    <div class="teams">${teams.map((t) => { const b = S.balances.find((x) => x.teamId === t.id) || { given: 0, spent: 0, pending: 0, left: 0 };
+      return `<div class="team"><b>${esc(t.name)}</b><div class="left ${b.left < 0 ? "neg" : ""}">${sar(b.left)}</div>
+      <div class="meta">${L("سُلّم", "Given")} ${sar(b.given)} · ${L("صُرف", "Spent")} ${sar(b.spent)}${b.pending ? ` · <span class="pill wait">${L("ينتظر", "Pending")} ${sar(b.pending)}</span>` : ""}</div>
+      <div class="acts"><button class="btn" data-give="${t.id}">${L("تسليم", "Give")}</button><button class="btn quiet" data-back="${t.id}">${L("استرجاع", "Take back")}</button></div></div>`; }).join("") || `<div class="empty">${L("ما فيه فرق", "No teams")}</div>`}</div>
+    <div class="day"><span>${L("حركات العهد", "Custody movements")}</span></div><div id="cBody">${skel(3)}</div>`;
+  m.onclick = (e) => { const g = e.target.closest("[data-give],[data-back]"); if (g) custForm(g.dataset.give || g.dataset.back, !!g.dataset.back); };
+  const r = await api("custody.list", {});
+  if (!r.ok) { $("#cBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  S.balances = r.balances;
+  $("#cBody").innerHTML = r.rows.length ? `<div class="list">${r.rows.map((x) => `<div class="row"><span class="who">${esc(teamName(x.teamId))} · ${x.amount > 0 ? L("تسليم", "Given") : L("استرجاع", "Taken back")}</span>
+    <span class="amt">${sar(Math.abs(x.amount))}<small><button class="btn quiet" style="padding:2px 8px;font-size:12px" data-cdel="${x.id}">${L("حذف", "Delete")}</button></small></span><span class="sub">${dayLabel(x.date)}${x.note ? " · " + esc(x.note) : ""}</span></div>`).join("")}</div>`
+    : `<div class="empty">${L("ما فيه حركات", "No movements yet")}</div>`;
+  $("#cBody").onclick = async (e) => {
+    const b = e.target.closest("[data-cdel]"); if (!b) return;
+    e.stopPropagation();
+    if (!confirm(L("تحذف هذه الحركة؟", "Delete this movement?"))) return;
+    const r2 = await api("custody.delete", { id: b.dataset.cdel });
+    if (!r2.ok) return toast(r2.error);
+    S.balances = r2.balances; viewCust();
+  };
+}
+function custForm(teamId, back) {
+  const d = $("#dlg");
+  d.innerHTML = `<form class="dlg" id="cf"><h3>${back ? L("استرجاع من عهدة", "Take back from custody") : L("تسليم عهدة", "Give custody")} · ${esc(teamName(teamId))}</h3>
+    <label class="f"><span>${L("المبلغ", "Amount")}</span><input class="big num" id="amt" inputmode="decimal" required></label>
+    <label class="f"><span>${L("التاريخ", "Date")}</span><input type="date" id="dt" max="${S.today}" value="${S.today}"></label>
+    <label class="f"><span>${L("ملاحظة", "Note")}</span><input id="note" maxlength="300"></label>
+    <p class="err" id="er"></p><div class="acts"><button class="btn" id="sv">${L("حفظ", "Save")}</button><button type="button" class="btn quiet" id="cx">${L("إلغاء", "Cancel")}</button></div></form>`;
+  d.showModal(); setTimeout(() => $("#amt").focus(), 50);
+  $("#cx").onclick = () => d.close();
+  $("#cf").onsubmit = async (e) => {
+    e.preventDefault();
+    const r = await api("custody.save", { teamId, amount: digits($("#amt").value), date: $("#dt").value, note: $("#note").value, back });
+    if (!r.ok) { $("#er").textContent = r.error; return; }
+    S.balances = r.balances; d.close(); toast(L("انحفظ", "Saved")); viewCust();
+  };
+}
+
+// ---------- income ----------
+async function viewInc() {
+  const m = $("#main");
+  m.innerHTML = `<div class="bar"><h2>${L("الدخل", "Income")}</h2><button class="btn ghost" id="addInc">+ ${L("دخل", "Income")}</button></div>${periodChips()}<div id="iBody" style="margin-top:14px">${skel(4)}</div>`;
+  $("#addInc").onclick = () => incForm();
+  bindPeriod(viewInc);
+  const r = await api("inc.list", periodRange(S.period));
+  if (!r.ok) { $("#iBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  S.incRows = r.rows;
+  if (!r.rows.length) { $("#iBody").innerHTML = `<div class="empty">${L("ما فيه دخل في هذه الفترة", "No income in this period")}</div>`; return; }
+  const brandName = (id) => S.brands.find((b) => b.id === id)?.name || id;
+  const byDay = {};
+  for (const x of r.rows) (byDay[x.date] ??= []).push(x);
+  $("#iBody").innerHTML = Object.entries(byDay).map(([d, rows]) => `<div class="day"><span>${dayLabel(d)}</span><span>${sar(rows.filter((x) => x.status === "paid").reduce((s, x) => s + x.amount, 0))}</span></div>
+    <div class="list">${rows.map((x) => `<button class="row" data-inc="${x.id}"><span class="who">${esc(x.customer || (x.categoryId ? catName(x.categoryId) : L("دخل", "Income")))} <span class="pill ${x.source === "manual" ? "off" : "sky"}">${SRC[x.source]?.() || x.source}</span>${x.status === "refunded" ? ` <span class="pill bad">${L("مسترجع", "Refunded")}</span>` : ""}</span>
+      <span class="amt">${sar(x.amount)}</span><span class="sub">${esc(brandName(x.brandId))}${x.ref ? ` · <bdi class="num">${esc(x.ref)}</bdi>` : ""}${x.note ? " · " + esc(x.note) : ""}</span></button>`).join("")}</div>`).join("");
+  $("#iBody").onclick = (e) => { const b = e.target.closest("[data-inc]"); if (!b) return; const x = S.incRows.find((y) => y.id === b.dataset.inc); if (x?.source === "manual") incForm(x); else toast(L("دخل المتجر يتعدل من المتجر", "Store income is changed in the store")); };
+}
+function incForm(x = null) {
+  const d = $("#dlg");
+  const cats = S.cats.filter((c) => c.kind === "income" && (c.active || c.id === x?.categoryId));
+  d.innerHTML = `<form class="dlg" id="inf"><h3>${x ? L("تعديل دخل", "Edit income") : L("دخل جديد", "New income")}</h3>
+    <label class="f"><span>${L("المبلغ", "Amount")}</span><input class="big num" id="amt" inputmode="decimal" value="${x ? x.amount : ""}" required></label>
+    <div class="two"><label class="f"><span>${L("التاريخ", "Date")}</span><input type="date" id="dt" max="${S.today}" value="${x?.date || S.today}"></label>
+    <label class="f"><span>${L("البراند", "Brand")}</span><select id="br">${S.brands.map((b) => `<option value="${esc(b.id)}" ${(x?.brandId || "darak") === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label></div>
+    <div class="two"><label class="f"><span>${L("البند", "Category")}</span><select id="cat"><option value="">—</option>${cats.map((c) => `<option value="${c.id}" ${x?.categoryId === c.id ? "selected" : ""}>${esc(EN ? c.en || c.ar : c.ar)}</option>`).join("")}</select></label>
+    <label class="f"><span>${L("العميل", "Customer")}</span><input id="cu" maxlength="120" value="${esc(x?.customer || "")}"></label></div>
+    <label class="f"><span>${L("ملاحظة", "Note")}</span><input id="note" maxlength="600" value="${esc(x?.note || "")}"></label>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="rf" ${x?.status === "refunded" ? "checked" : ""}> ${L("مسترجع للعميل", "Refunded to the customer")}</label>
+    <p class="err" id="er"></p><div class="acts"><button class="btn" id="sv">${L("حفظ", "Save")}</button><button type="button" class="btn quiet grow" id="cx">${L("إلغاء", "Cancel")}</button>${x ? `<button type="button" class="btn danger" id="del">${L("حذف", "Delete")}</button>` : ""}</div></form>`;
+  d.showModal();
+  $("#cx").onclick = () => d.close();
+  if ($("#del")) $("#del").onclick = async () => { if (!confirm(L("تحذف هذا الدخل؟", "Delete this income?"))) return; const r = await api("inc.delete", { id: x.id }); if (!r.ok) return toast(r.error); d.close(); viewInc(); };
+  $("#inf").onsubmit = async (e) => {
+    e.preventDefault();
+    const r = await api("inc.save", { id: x?.id, amount: digits($("#amt").value), date: $("#dt").value, brandId: $("#br").value, categoryId: $("#cat").value, customer: $("#cu").value, note: $("#note").value, refunded: $("#rf").checked });
+    if (!r.ok) { $("#er").textContent = r.error; return; }
+    d.close(); toast(L("انحفظ", "Saved")); viewInc();
+  };
+}
+
+// ---------- settings: categories and fixed items ----------
+function viewSet() {
+  const m = $("#main");
+  const catRow = (c) => `<button class="row" data-cat="${c.id}"><span class="who">${esc(c.ar)}${c.en ? ` · <span class="hint">${esc(c.en)}</span>` : ""} ${c.active ? "" : `<span class="pill off">${L("مخفي", "Hidden")}</span>`}</span><span class="amt"></span></button>`;
+  m.innerHTML = `<div class="bar"><h2>${L("بنود المصروفات", "Expense categories")}</h2><button class="btn ghost" data-newcat="expense">+ ${L("بند", "Category")}</button></div>
+    <div class="list">${S.cats.filter((c) => c.kind === "expense").map(catRow).join("")}</div>
+    <div class="bar" style="margin-top:22px"><h2>${L("الأصناف", "Items")}</h2><button class="btn ghost" id="newItem">+ ${L("صنف", "Item")}</button></div>
+    <div class="list">${S.items.length ? S.items.map((i) => `<button class="row" data-item="${i.id}"><span class="who">${esc(i.name)} ${i.active ? "" : `<span class="pill off">${L("مخفي", "Hidden")}</span>`}</span>
+      <span class="amt">${i.lastPrice != null ? sar(i.lastPrice) : ""}<small class="hint">${esc(i.unit)}</small></span><span class="sub">${esc(catName(i.categoryId))}</span></button>`).join("") : `<div class="empty">${L("ما فيه أصناف", "No items yet")}</div>`}</div>
+    <div class="bar" style="margin-top:22px"><h2>${L("بنود الدخل", "Income categories")}</h2><button class="btn ghost" data-newcat="income">+ ${L("بند", "Category")}</button></div>
+    <div class="list">${S.cats.filter((c) => c.kind === "income").map(catRow).join("")}</div>`;
+  m.onclick = (e) => {
+    const c = e.target.closest("[data-cat]"), n = e.target.closest("[data-newcat]"), it = e.target.closest("[data-item]");
+    if (c) catForm(S.cats.find((x) => x.id === c.dataset.cat));
+    else if (n) catForm({ kind: n.dataset.newcat });
+    else if (it) itemForm(S.items.find((x) => x.id === it.dataset.item));
+    else if (e.target.id === "newItem") itemForm();
+  };
+}
+function catForm(c) {
+  const d = $("#dlg");
+  d.innerHTML = `<form class="dlg" id="cf"><h3>${c.id ? L("تعديل بند", "Edit category") : L("بند جديد", "New category")}</h3>
+    <label class="f"><span>${L("الاسم بالعربي", "Arabic name")}</span><input id="ar" maxlength="60" value="${esc(c.ar || "")}" required></label>
+    <label class="f"><span>${L("الاسم بالإنجليزي", "English name")}</span><input id="en" maxlength="60" value="${esc(c.en || "")}"></label>
+    ${c.id ? `<label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="ac" ${c.active ? "checked" : ""}> ${L("ظاهر", "Shown")}</label>` : ""}
+    <p class="err" id="er"></p><div class="acts"><button class="btn">${L("حفظ", "Save")}</button><button type="button" class="btn quiet" id="cx">${L("إلغاء", "Cancel")}</button></div></form>`;
+  d.showModal();
+  $("#cx").onclick = () => d.close();
+  $("#cf").onsubmit = async (e) => {
+    e.preventDefault();
+    const r = await api("cats.save", { id: c.id, kind: c.kind, ar: $("#ar").value, en: $("#en").value, sort: c.sort, active: c.id ? $("#ac").checked : true });
+    if (!r.ok) { $("#er").textContent = r.error; return; }
+    S.cats = r.cats; d.close(); viewSet();
+  };
+}
+function itemForm(i = null) {
+  const d = $("#dlg");
+  d.innerHTML = `<form class="dlg" id="itf"><h3>${i ? L("تعديل صنف", "Edit item") : L("صنف جديد", "New item")}</h3>
+    <label class="f"><span>${L("اسم الصنف", "Item name")}</span><input id="nm" maxlength="80" value="${esc(i?.name || "")}" required></label>
+    <div class="two"><label class="f"><span>${L("البند", "Category")}</span><select id="cat">${S.cats.filter((c) => c.kind === "expense").map((c) => `<option value="${c.id}" ${i?.categoryId === c.id ? "selected" : ""}>${esc(EN ? c.en || c.ar : c.ar)}</option>`).join("")}</select></label>
+    <label class="f"><span>${L("الوحدة", "Unit")}</span><input id="un" maxlength="20" value="${esc(i?.unit || "")}"></label></div>
+    ${i ? `<label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="ac" ${i.active ? "checked" : ""}> ${L("ظاهر", "Shown")}</label>` : ""}
+    <p class="err" id="er"></p><div class="acts"><button class="btn">${L("حفظ", "Save")}</button><button type="button" class="btn quiet" id="cx">${L("إلغاء", "Cancel")}</button></div></form>`;
+  d.showModal();
+  $("#cx").onclick = () => d.close();
+  $("#itf").onsubmit = async (e) => {
+    e.preventDefault();
+    const r = await api("items.save", { id: i?.id, name: $("#nm").value, categoryId: $("#cat").value, unit: $("#un").value, active: i ? $("#ac").checked : true });
+    if (!r.ok) { $("#er").textContent = r.error; return; }
+    d.close(); await refreshBoot(); viewSet();
+  };
+}
+
+// ---------- start ----------
+async function refreshBoot() {
+  const [b, p] = await Promise.all([api("boot"), api("exp.list", { status: "pending" })]);
+  if (!b.ok) return false;
+  Object.assign(S, { cats: b.cats, items: b.items, teams: b.teams, sections: b.sections, brands: b.brands, balances: b.balances, today: b.today });
+  const before = pendingCount;
+  pendingCount = p.ok ? p.rows.length : 0;
+  if (before !== pendingCount && $(".tabs")) { const t = $(".tabs [data-tab=exp]"); if (t) t.innerHTML = `${L("المصروفات", "Expenses")}${pendingCount ? `<span class="dot num">${pendingCount}</span>` : ""}`; }
+  return true;
+}
+(async () => {
+  if (!token) return gate(false);
+  $("#app").innerHTML = `<main>${skel(4)}</main>`;
+  if (await refreshBoot()) {
+    if (pendingCount) S.tab = "exp", expFilter = "pending";
+    shell();
+  } else if (token) $("#app").innerHTML = `<div class="empty">${L("تعذر التحميل. حدّث الصفحة.", "Unable to load. Please refresh the page.")}</div>`;
+})();
+</script>
+</body>
+</html>
