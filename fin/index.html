@@ -187,10 +187,11 @@ function periodRange(p) {
   const t = S.today;
   if (p === "week") { const dow = new Date(t + "T12:00:00Z").getUTCDay(); return { from: addDays(t, -dow), to: t }; }
   if (p === "last") { const first = t.slice(0, 8) + "01"; const end = addDays(first, -1); return { from: end.slice(0, 8) + "01", to: end }; }
+  if (p === "year") return { from: t.slice(0, 4) + "-01-01", to: t };
   if (p === "custom") return { from: S.from || t.slice(0, 8) + "01", to: S.to || t };
   return { from: t.slice(0, 8) + "01", to: t };
 }
-const periodChips = () => `<div class="chips">${[["week", L("هذا الأسبوع", "This week")], ["month", L("هذا الشهر", "This month")], ["last", L("الشهر الماضي", "Last month")], ["custom", L("فترة", "Dates")]]
+const periodChips = () => `<div class="chips">${[["week", L("هذا الأسبوع", "This week")], ["month", L("هذا الشهر", "This month")], ["last", L("الشهر الماضي", "Last month")], ["year", L("هذه السنة", "This year")], ["custom", L("فترة", "Dates")]]
   .map(([k, t]) => `<button class="chip" data-period="${k}" aria-pressed="${S.period === k}">${t}</button>`).join("")}</div>
   ${S.period === "custom" ? `<div class="two" style="margin-top:8px"><label class="f"><span>${L("من", "From")}</span><input type="date" id="pFrom" value="${periodRange("custom").from}"></label><label class="f"><span>${L("إلى", "To")}</span><input type="date" id="pTo" value="${periodRange("custom").to}"></label></div>` : ""}`;
 const skel = (n = 3) => Array.from({ length: n }, () => `<div class="skel"></div>`).join("");
@@ -265,15 +266,16 @@ function expRow(x) {
   const it = itemOf(x.itemId);
   const bits = [x.paidFrom === "custody" ? `${L("عهدة", "Custody")} · ${esc(teamName(x.teamId))}` : "", secName(x.sectionId), x.photo ? "📎" : "", x.note ? esc(x.note) : ""].filter(Boolean).join(" · ");
   return `<button class="row" data-exp="${x.id}"><span class="who">${esc(catName(x.categoryId))}${it ? ` · ${esc(it.name)}${x.qty ? ` × <bdi class="num">${n2(x.qty)}</bdi>` : ""}` : ""} ${st}</span>
-    <span class="amt">${sar(x.amount)}<small class="hint">#<bdi class="num">${x.no}</bdi></small></span><span class="sub">${bits || "&nbsp;"}</span></button>`;
+    <span class="amt">${sar(x.amount)}<small class="hint"><bdi class="num">${esc(x.ref || "#" + x.no)}</bdi></small></span><span class="sub">${bits || "&nbsp;"}</span></button>`;
 }
 function expView(x) {
   if (!x) return;
   const d = $("#dlg");
   d.innerHTML = `<div class="dlg"><h3>${esc(catName(x.categoryId))} · ${sar(x.amount)}</h3>
-    <p class="hint">#<bdi class="num">${x.no}</bdi> · ${dayLabel(x.date)}${x.by === "leader" ? ` · ${L("من قائد الفريق", "From the team leader")}` : ""}</p>
+    <p class="hint"><bdi class="num">${esc(x.ref || "#" + x.no)}</bdi> · ${dayLabel(x.date)}${x.by === "leader" ? ` · ${L("من قائد الفريق", "From the team leader")}` : ""}</p>
     ${x.paidFrom === "custody" ? `<p>${L("من عهدة", "From the custody of")} ${esc(teamName(x.teamId))}</p>` : ""}
     ${x.note ? `<p>${esc(x.note)}</p>` : ""}${x.rejectReason ? `<p class="err">${esc(x.rejectReason)}</p>` : ""}
+    ${/^https:\/\/drive\.google\.com\//.test(x.doc || "") ? `<p><a href="${esc(x.doc)}" target="_blank" rel="noopener">${L("فتح المستند", "Open the document")}</a></p>` : ""}
     <div id="ph"></div>
     <div class="acts">${x.status === "pending" ? `<button class="btn" id="ok">${L("اعتماد", "Approve")}</button><button class="btn danger" id="no">${L("رفض", "Reject")}</button>` : `<button class="btn quiet" id="ed">${L("تعديل", "Edit")}</button>`}
     <button class="btn quiet grow" id="cl">${L("إغلاق", "Close")}</button><button class="btn danger" id="del">${L("حذف", "Delete")}</button></div></div>`;
