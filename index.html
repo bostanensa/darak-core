@@ -364,7 +364,7 @@ async function api(op, args = {}) {
   let r;
   try {
     // the appointment reminder's panel has its own small function, with the same sign-in
-    r = await fetch(op.startsWith("remind.") || op.startsWith("auth.") || op === "visits.comms" ? API.replace(/\/api$/, "/remindpanel") : API, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + token }, body: JSON.stringify({ op, ...args }) });
+    r = await fetch(op.startsWith("remind.") || op.startsWith("auth.") || op === "visits.comms" || op === "customers.chat" ? API.replace(/\/api$/, "/remindpanel") : API, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + token }, body: JSON.stringify({ op, ...args }) });
   } catch { return { ok: false, error: errEn("تعذر الاتصال. تحقق من الإنترنت وحاول مرة ثانية.") }; }
   if (r.status === 401) { gate(true); return { ok: false, error: errEn("انتهت الجلسة") }; }
   const out = await r.json().catch(() => ({ ok: false, error: L("رد غير مفهوم من الخادم", "The server returned an unexpected response") }));
@@ -1341,20 +1341,22 @@ async function custHistory(c, d) {
   const old = (Array.isArray(full.purchases) ? full.purchases : []).slice().reverse();
   if (old.length) box.insertAdjacentHTML("beforeend", `<div class="bar" style="margin-top:14px"><h4 style="margin:0;margin-inline-end:auto">${L(`مشتريات سلة السابقة (`, `Previous Salla purchases (`)}${old.length})</h4>${full.salla_visits ? `<span class="hint">${L(`الزيارات المنفذة:`, `Visits carried out:`)} ${full.salla_visits}</span>` : ""}</div>
     <div class="list scroll" style="max-height:260px;overflow:auto"><table><thead><tr><th>${L(`التاريخ`, `Date`)}</th><th>${L(`المنتج`, `Product`)}</th><th>${L(`الكمية`, `Quantity`)}</th><th>${L(`رقم الطلب`, `Order number`)}</th><th>${L(`الحالة`, `Status`)}</th></tr></thead><tbody>${old.map((x) => `<tr><td class="num">${esc(x.d)}</td><td>${esc(x.n)}</td><td class="num">${esc(x.q)}</td><td class="num">${esc(x.o)}</td><td>${esc(x.s)}</td></tr>`).join("")}</tbody></table></div>`);
-  box.insertAdjacentHTML("beforeend", `<div class="bar" style="margin-top:14px"><h4 style="margin:0;margin-inline-end:auto">${L(`المحادثة`, `Conversation`)}</h4><span class="hint">${L(`واتساب دارك · للإدارة فقط`, `Darak WhatsApp · management only`)}</span></div><div id="chat"><p class="hint">${L(`جاري تحميل المحادثة…`, `Loading conversation…`)}</p></div>`);
+  box.insertAdjacentHTML("beforeend", `<div class="bar" style="margin-top:14px"><h4 style="margin:0;margin-inline-end:auto">${L(`المحادثة`, `Conversation`)}</h4><span class="hint">${L(`واتساب دارك وبستانين · للإدارة فقط`, `Darak and Bostanen WhatsApp · management only`)}</span></div><div id="chat"><p class="hint">${L(`جاري تحميل المحادثة…`, `Loading conversation…`)}</p></div>`);
   custChat(c, box, r.chat);
   $("#addSub", box).onclick = () => subForm(c, null);
   $("#addProd", box).onclick = () => prodForm(c);
   box.querySelectorAll("[data-sub]").forEach((el) => (el.onclick = () => subForm(c, subs[Number(el.dataset.sub)])));
 }
-// the WhatsApp chat with the customer on Darak's number: what they wrote, the bot's replies and the office's own replies from the app,
+// the WhatsApp chat with the customer on Darak's number and Bostanen's number: what they wrote, the bot's replies and the office's own replies from the app,
 // oldest at the top, the last 100 first with a button for older ones
 async function custChat(c, box, firstPage) {
   const el = $("#chat", box);
   if (!el) return;
   const all = [];
-  const who = (m) => m.direction === "in" || (m.direction === "history" && m.status === "in") ? ["in", L("العميل", "Customer")]
-    : m.direction === "out" ? ["bot", L("البوت", "Bot")]
+  const bst = (m) => m.line === "bostanen";
+  const who = (m) => m.direction === "in" || (m.direction === "history" && m.status === "in") ? ["in", bst(m) ? L("العميل · بستانين", "Customer · Bostanen") : L("العميل", "Customer")]
+    : m.direction === "out" && bst(m) && /^\[المكتب\]/.test(m.body || "") ? ["us", L("مكتب بستانين", "Bostanen office")]
+    : m.direction === "out" ? ["bot", bst(m) ? L("بوت بستانين", "Bostanen bot") : L("البوت", "Bot")]
     : m.direction === "echo" ? ["us", m.kind === "interactive" || m.kind === "button" ? L("دارك (زر من التطبيق)", "Darak (button from the app)") : L("ردّنا من التطبيق", "Our reply from the app")]
     : ["us", L("دارك (قبل النظام)", "Darak (before the system)")];
   const local = (iso) => new Date(Date.parse(iso) + 3 * 3600000).toISOString();
@@ -1375,7 +1377,8 @@ async function custChat(c, box, firstPage) {
   async function load(older) {
     const first = all[0];
     // the newest page arrived with the record; only older pages are asked for
-    const r = !older && firstPage ? firstPage : await api("customers.chat", { phone: c.phone, ...(older && first ? { beforeAt: first.created_at, beforeId: first.id } : {}) });
+    // read here with both numbers' messages (the record's own first page holds Darak's number only)
+    const r = await api("customers.chat", { phone: c.phone, ...(older && first ? { beforeAt: first.created_at, beforeId: first.id } : {}) });
     if (!$("#chat", box)) return;
     if (!r.ok) return (el.innerHTML = `<p class="hint">${esc(r.error || L("تعذر تحميل المحادثة", "Unable to load the conversation"))}</p>`);
     all.unshift(...(r.messages || []).slice().reverse());
