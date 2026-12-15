@@ -98,6 +98,46 @@ tr:last-child td{border-bottom:0}
 .ex .sub{font-size:13px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ex .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ex .ph{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+/* the service log by month: a card per month, and the month's own page */
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.mcard{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;text-align:start;display:flex;flex-direction:column;gap:10px;width:100%}
+.mcard:hover{border-color:var(--green-2)}
+.mcard .mh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mcard .mh b{font-size:17px;font-weight:600;margin-inline-end:auto}
+.mbig{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.mbig b{font-size:30px;font-weight:600;line-height:1.1}
+.mbig span{color:var(--muted);font-size:14px}
+.delta{font-size:12.5px;font-weight:600;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.delta.up{background:var(--leaf);color:var(--accent)}
+.delta.down{background:var(--danger-soft);color:var(--danger)}
+.delta.same{background:var(--off);color:var(--muted)}
+.gbar{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--off)}
+.gbar i{display:block;height:100%}
+.mstats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.mstats b{display:block;font-size:16px;font-weight:600}
+.mstats span{font-size:12.5px;color:var(--muted)}
+.glegend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-bottom:12px}
+.glegend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:5px;vertical-align:middle}
+.hrow{display:grid;grid-template-columns:minmax(110px,160px) 1fr auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.hrow:last-child{border-bottom:0}
+.hrow .nm{font-weight:500}
+.hrow .val{display:flex;gap:6px;align-items:center;white-space:nowrap}
+.hbar{height:10px;border-radius:999px;background:var(--off);overflow:hidden}
+.hbar i{display:block;height:100%;border-radius:999px}
+.dchart{display:flex;align-items:flex-end;gap:2px;height:120px}
+.dchart div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;min-width:0}
+.dchart i{display:block;width:100%;background:var(--green-2);border-radius:3px 3px 0 0;min-height:2px}
+.dchart div.z i{background:var(--line)}
+.dchart div.f i{background:transparent}
+.dlab{display:flex;gap:2px;font-size:11px;color:var(--muted);margin-top:4px}
+.dlab span{flex:1;text-align:center;min-width:0}
+.mt td,.mt th{white-space:nowrap}
+.mt td{vertical-align:middle}
+.flag{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);width:100%;background:none;border-inline:0;border-top:0;text-align:start}
+.flag:last-child{border-bottom:0}
+.flag:hover{background:var(--mist)}
+details.card>summary{cursor:pointer}
+.flag .sub{color:var(--muted);font-size:13.5px;margin-inline-start:auto;white-space:nowrap}
 .ex .dl{border:1px solid var(--line);background:var(--paper);border-radius:8px;width:30px;height:28px;padding:0;line-height:1;cursor:pointer}
 .meter{height:6px;background:var(--leaf);border-radius:3px;min-width:70px;overflow:hidden}
 .meter i{display:block;height:100%;background:var(--green)}
@@ -1801,11 +1841,23 @@ function editPeriod(w, c) {
     });
 }
 // ---------- execution history: one row each time a visit was closed, with its documentation and timing ----------
+// the service log opens on its months; a month opens its own page; the full list stays one tap away
+const EX_MODES = () => [["months", L("الشهور", "Months")], ["log", L("السجل التفصيلي", "Detailed log")]];
+const exModeChips = () => `<div class="chips" id="exmode">${EX_MODES().map(([k, t]) => `<button class="chip" data-exmode="${k}" aria-pressed="${(S.execMode || "months") === k}">${t}</button>`).join("")}</div>`;
+function exModeClick(e) {
+  const b = e.target.closest("[data-exmode]");
+  if (!b) return false;
+  S.execMode = b.dataset.exmode;
+  S.execMonth = "";
+  viewExec();
+  return true;
+}
 async function viewExec() {
   if (!S.res) await resLoad();
+  if ((S.execMode || "months") === "months") return S.execMonth ? viewExecMonth(S.execMonth) : viewExecMonths();
   const v = $("#view"), F = S.execF || (S.execF = { period: "all" });
   const PER = [["all", L("كل الفترات", "All time")], ["today", L("اليوم", "Today")], ["yday", L("أمس", "Yesterday")], ["7", L("آخر 7 أيام", "Last 7 days")], ["month", L("هذا الشهر", "This month")], ["custom", L("فترة محددة", "Custom range")]];
-  v.innerHTML = `<div class="bar"><h2>${L(`سجل التنفيذ`, `Service log`)}</h2><button class="btn ghost" id="exCsv">${L(`تنزيل Excel`, `Download Excel`)}</button></div>
+  v.innerHTML = `<div class="bar"><h2>${L(`سجل التنفيذ`, `Service log`)}</h2>${exModeChips()}<button class="btn ghost" id="exCsv">${L(`تنزيل Excel`, `Download Excel`)}</button></div>
     <div class="chips cchips" id="exchips"></div>
     <div class="cfind"><label><input id="exq" type="search" placeholder="${L(`ابحث برقم الطلب أو العميل أو الخدمة أو الفريق أو القسم أو الجهة`, `Search by order, customer, service, team, section or party`)}" value="${esc(F.q || "")}"></label><label><select id="exper" aria-label="${L(`الفترة`, `Period`)}">${PER.map(([k, t]) => `<option value="${k}" ${k === F.period ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
     <div id="exrange" class="cfind" style="grid-template-columns:1fr 1fr;${F.period === "custom" ? "" : "display:none"}"><label>${L(`من`, `From`)}<input type="date" id="exfrom" value="${esc(F.from || "")}"></label><label>${L(`إلى`, `To`)}<input type="date" id="exto" value="${esc(F.to || "")}"></label></div>
@@ -1826,6 +1878,7 @@ async function viewExec() {
   $("#exq").oninput = (e) => { F.q = e.target.value; clearTimeout(timer); timer = setTimeout(execDraw, 200); };
   $("#exchips").onclick = (e) => { const b = e.target.closest("[data-xd]"); if (b) { F.doc = b.dataset.xd; execDraw(); } };
   $("#exCsv").onclick = execCsv;
+  $("#exmode").onclick = exModeClick;
   $("#exl").onclick = (e) => {
     if (e.target.closest("[data-rfile]")) return;
     const tr = e.target.closest("[data-ex]");
@@ -1834,6 +1887,125 @@ async function viewExec() {
   };
   range();
   execList();
+}
+// ---------- the service log by month (done visits only; cancellations are the office's, not the teams') ----------
+const MONTHS_AR = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const monthName = (ym) => `${(EN ? MONTHS_EN : MONTHS_AR)[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+// arriving within this many minutes of the booked time counts as on time
+const ON_TIME_MIN = 15;
+const GROUP_COLOR = { garden: "var(--green-2)", home: "var(--gold)", ac: "var(--sky)", heater: "var(--warn)" };
+const exMonthOf = (x) => new Date(Date.parse(x.executed_at) + 3 * 3600000).toISOString().slice(0, 7);
+const exGroupOf = (x) => VISIT_GROUPS.find((g) => g.secs.includes(x.section_id)) || null;
+const exPct = (a, b) => (b ? `<bdi class="num">${Math.round((a / b) * 100)}%</bdi>` : "—");
+const exMinH = (m) => (m == null ? "—" : `<bdi class="num">${m}</bdi> ${L("د", "min")}`);
+function exStats(rows) {
+  const timed = rows.filter((x) => x.arrive_min != null), site = rows.filter((x) => x.onsite_min != null);
+  return {
+    n: rows.length, timed: timed.length, onTime: timed.filter((x) => x.arrive_min <= ON_TIME_MIN).length,
+    site: site.length ? Math.round(site.reduce((a, x) => a + x.onsite_min, 0) / site.length) : null,
+    photos: rows.filter((x) => exPhotos(x)).length, sent: rows.filter((x) => x.report?.status === "sent").length,
+  };
+}
+// every done visit, loaded once for the months and their pages (the refresh button loads them again)
+async function exAll(fresh) {
+  if (S.execAll && !fresh) return S.execAll;
+  const r = await api("exec.list", { from: "", to: "" });
+  if (!r.ok) return r;
+  S.execAll = r.rows || [];
+  return S.execAll;
+}
+function exByMonth(rows) {
+  const m = new Map();
+  for (const x of rows) { const k = exMonthOf(x); (m.get(k) || m.set(k, []).get(k)).push(x); }
+  return [...m].sort((a, b) => (a[0] < b[0] ? 1 : -1));
+}
+// the departments' share of a set of visits, as one coloured strip
+function exStrip(rows) {
+  const n = rows.length || 1;
+  return `<div class="gbar">${VISIT_GROUPS.map((g) => { const c = rows.filter((x) => exGroupOf(x) === g).length; return c ? `<i style="width:${(c / n) * 100}%;background:${GROUP_COLOR[g.key]}" title="${esc(g.name)} ${c}"></i>` : ""; }).join("")}</div>`;
+}
+const exLegend = () => `<div class="glegend">${VISIT_GROUPS.map((g) => `<span><i style="background:${GROUP_COLOR[g.key]}"></i>${g.icon} ${esc(g.name)}</span>`).join("")}</div>`;
+async function viewExecMonths(fresh) {
+  const v = $("#view");
+  v.innerHTML = `<div id="exwrap"><div class="bar"><h2>${L(`سجل التنفيذ`, `Service log`)}</h2>${exModeChips()}<button class="btn quiet" id="exref">${L(`تحديث`, `Refresh`)}</button></div><div id="exm"><div class="empty">${L(`جاري التحميل…`, `Loading…`)}</div></div></div>`;
+  $("#exwrap").onclick = (e) => {
+    if (exModeClick(e)) return;
+    if (e.target.id === "exref") return viewExecMonths(true);
+    const c = e.target.closest("[data-month]");
+    if (c) { S.execMonth = c.dataset.month; viewExecMonth(S.execMonth); }
+  };
+  const rows = await exAll(fresh);
+  const box = $("#exm");
+  if (!box) return;
+  if (!Array.isArray(rows)) return (box.innerHTML = `<div class="empty">${esc(rows.error || L("تعذر التحميل", "Unable to load"))}</div>`);
+  if (!rows.length) return (box.innerHTML = `<div class="list"><div class="empty"><b>${L(`لا توجد سجلات`, `No records`)}</b></div></div>`);
+  const months = exByMonth(rows), cur = today().slice(0, 7);
+  box.innerHTML = exLegend() + `<div class="mgrid">${months.map(([m, xs], i) => {
+    const st = exStats(xs), prev = months[i + 1];
+    // the month still running is not compared: it is not over yet
+    let delta = "";
+    if (m !== cur && prev && prev[0] === addDays(m + "-01", -1).slice(0, 7)) {
+      const d = prev[1].length ? Math.round(((xs.length - prev[1].length) / prev[1].length) * 100) : 0;
+      delta = `<span class="delta ${d > 0 ? "up" : d < 0 ? "down" : "same"}">${d > 0 ? "↑" : d < 0 ? "↓" : "="} <bdi class="num">${Math.abs(d)}%</bdi></span>`;
+    }
+    return `<button class="mcard" data-month="${m}">
+      <div class="mh"><b>${esc(monthName(m))}</b>${m === cur ? `<span class="pill gold">${L(`الشهر الحالي`, `This month`)}</span>` : ""}</div>
+      <div class="mbig"><b class="num">${st.n}</b><span>${L(`زيارة منفذة`, `visits done`)}</span>${delta}</div>
+      ${exStrip(xs)}
+      <div class="mstats"><div><b>${exPct(st.onTime, st.timed)}</b><span>${L(`بالموعد`, `On time`)}</span></div><div><b>${exMinH(st.site)}</b><span>${L(`متوسط المدة`, `Avg. on site`)}</span></div><div><b>${exPct(st.sent, st.n)}</b><span>${L(`بتقرير`, `With report`)}</span></div></div>
+    </button>`;
+  }).join("")}</div>`;
+}
+async function viewExecMonth(m) {
+  const v = $("#view");
+  v.innerHTML = `<div id="exwrap"><div class="bar"><button class="btn quiet" id="exback">${L(`→ الشهور`, `← Months`)}</button><h2>${esc(monthName(m))}</h2><button class="btn ghost" id="exlog">${L(`السجل التفصيلي`, `Detailed log`)}</button></div><div id="exm"><div class="empty">${L(`جاري التحميل…`, `Loading…`)}</div></div></div>`;
+  $("#exwrap").onclick = (e) => {
+    if (e.target.closest("#exback")) { S.execMonth = ""; return viewExecMonths(); }
+    if (e.target.closest("#exlog")) {
+      const F = S.execF || (S.execF = {});
+      const last = addDays(addDays(m + "-28", 4).slice(0, 7) + "-01", -1);
+      Object.assign(F, { period: "custom", from: m + "-01", to: last, q: "", doc: "" });
+      S.execMode = "log"; S.execMonth = "";
+      return viewExec();
+    }
+    const f = e.target.closest("[data-vid]");
+    const x = f && (S.execAll || []).find((y) => y.visit_id === f.dataset.vid);
+    if (x?.v) viewVisit(x.v);
+  };
+  const all = await exAll();
+  const box = $("#exm");
+  if (!box) return;
+  if (!Array.isArray(all)) return (box.innerHTML = `<div class="empty">${esc(all.error || L("تعذر التحميل", "Unable to load"))}</div>`);
+  const rows = all.filter((x) => exMonthOf(x) === m), st = exStats(rows);
+  if (!rows.length) return (box.innerHTML = `<div class="list"><div class="empty"><b>${L(`لا توجد سجلات`, `No records`)}</b></div></div>`);
+  const kpi = (big, label, small = "") => `<div class="kpi"><b>${big}</b><span>${label}</span>${small ? `<small>${small}</small>` : ""}</div>`;
+  const head = `<div class="kpis">${kpi(`<bdi class="num">${st.n}</bdi>`, L("زيارة منفذة", "Visits done"))}${kpi(exPct(st.onTime, st.timed), L("الالتزام بالموعد", "On time"), st.timed ? L(`${st.onTime} من ${st.timed} خلال ${ON_TIME_MIN} د`, `${st.onTime} of ${st.timed} within ${ON_TIME_MIN} min`) : "")}${kpi(exMinH(st.site), L("متوسط مدة الزيارة", "Avg. time on site"))}${kpi(exPct(st.sent, st.n), L("أُرسل لها تقرير", "Report sent"), L(`${st.sent} من ${st.n}`, `${st.sent} of ${st.n}`))}</div>`;
+  // by department
+  const groups = VISIT_GROUPS.map((g) => [g, rows.filter((x) => exGroupOf(x) === g)]).filter(([, xs]) => xs.length);
+  const max = Math.max(1, ...groups.map(([, xs]) => xs.length));
+  const byGroup = `<div class="card"><h3>${L(`حسب الإدارة`, `By department`)}</h3>${groups.map(([g, xs]) => { const s2 = exStats(xs); return `<div class="hrow"><div class="nm">${g.icon} ${esc(g.name)}</div><div class="hbar"><i style="width:${(xs.length / max) * 100}%;background:${GROUP_COLOR[g.key]}"></i></div><div class="val"><b class="num">${xs.length}</b>${s2.site != null ? `<span class="pill off">${exMinH(s2.site)}</span>` : ""}</div></div>`; }).join("")}</div>`;
+  // by team
+  const teams = new Map();
+  for (const x of rows) { const k = x.team_id || ""; (teams.get(k) || teams.set(k, []).get(k)).push(x); }
+  const tl = [...teams.values()].sort((a, b) => b.length - a.length);
+  const party = new Set(rows.map((x) => x.contractor_name || "")).size > 1;
+  const byTeam = `<div class="card" style="padding-inline:0"><h3 style="padding-inline:16px">${L(`حسب الفريق`, `By team`)}</h3><div class="scroll"><table class="mt"><thead><tr><th>${L(`الفريق`, `Team`)}</th>${party ? `<th>${L(`الجهة`, `Party`)}</th>` : ""}<th>${L(`زيارات`, `Visits`)}</th><th>${L(`بالموعد`, `On time`)}</th><th>${L(`متوسط المدة`, `Avg. on site`)}</th><th>${L(`بتقرير`, `With report`)}</th></tr></thead><tbody>${tl.map((xs) => { const s2 = exStats(xs), x = xs[0]; return `<tr><td><b>${esc(x.team_name || L("غير مسجّل", "Not recorded"))}</b></td>${party ? `<td>${esc(x.contractor_name || "—")}</td>` : ""}<td class="num">${xs.length}</td><td>${exPct(s2.onTime, s2.timed)}</td><td>${exMinH(s2.site)}</td><td>${exPct(s2.sent, s2.n)}</td></tr>`; }).join("")}</tbody></table></div></div>`;
+  // by day of the month
+  const last = Number(addDays(addDays(m + "-28", 4).slice(0, 7) + "-01", -1).slice(8));
+  const perDay = Array.from({ length: last }, (_, i) => rows.filter((x) => Number(new Date(Date.parse(x.executed_at) + 3 * 3600000).toISOString().slice(8, 10)) === i + 1).length);
+  const top = Math.max(1, ...perDay), now = today();
+  const byDay = `<div class="card"><h3>${L(`أيام الشهر`, `Days of the month`)}</h3><div class="dchart">${perDay.map((c, i) => { const d = `${m}-${String(i + 1).padStart(2, "0")}`; return `<div class="${d > now ? "f" : c ? "" : "z"}" title="${esc(dayLabel(d))}: ${c}"><i style="height:${c ? Math.max(6, (c / top) * 100) : 2}%"></i></div>`; }).join("")}</div><div class="dlab">${perDay.map((_, i) => `<span class="num">${(i + 1) % 5 === 0 || i === 0 ? i + 1 : ""}</span>`).join("")}</div></div>`;
+  // what needs a look: late arrivals, no photos, photos without a report
+  const late = rows.filter((x) => x.arrive_min != null && x.arrive_min > ON_TIME_MIN);
+  const noPh = rows.filter((x) => !exPhotos(x));
+  const unsent = rows.filter((x) => exPhotos(x) && x.report?.status !== "sent");
+  const flagRow = (x, tag) => `<button class="flag" data-vid="${esc(x.visit_id)}"><b class="num">#${esc(x.visit_no ?? "")}</b><span>${esc(x.service || "")}</span>${tag}<span class="sub">${esc(dayLabel(new Date(Date.parse(x.executed_at) + 3 * 3600000).toISOString().slice(0, 10)))}</span></button>`;
+  const sect = (title, xs, tag) => (xs.length ? `<details class="card"><summary><b>${title}</b> <span class="pill ${xs === late ? "bad" : "wait"} num">${xs.length}</span></summary><div style="margin-top:8px">${xs.map((x) => flagRow(x, tag(x))).join("")}</div></details>` : "");
+  const flags = sect(L("وصول متأخر", "Late arrivals"), late, (x) => `<span class="pill bad">${L(`متأخر ${exMin(x.arrive_min)}`, `Late ${exMin(x.arrive_min)}`)}</span>`)
+    + sect(L("بدون صور", "No photos"), noPh, () => "")
+    + sect(L("فيها صور وما انرسل تقرير", "Photos, no report sent"), unsent, () => "");
+  box.innerHTML = head + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;align-items:start"><div>${byGroup}${byDay}</div><div>${byTeam}${flags}</div></div>`;
 }
 async function execList() {
   const F = S.execF || {};
