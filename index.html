@@ -363,8 +363,9 @@ try {
 async function api(op, args = {}) {
   let r;
   try {
-    // the appointment reminder's panel has its own small function, with the same sign-in
-    r = await fetch(op.startsWith("remind.") || op.startsWith("auth.") || op === "visits.comms" || op === "customers.chat" ? API.replace(/\/api$/, "/remindpanel") : API, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + token }, body: JSON.stringify({ op, ...args }) });
+    // the appointment reminder's panel has its own small function, with the same sign-in. The session goes in the body as plain text,
+    // so the browser sends the request straight away instead of first asking the server's permission
+    r = await fetch(op.startsWith("remind.") || op.startsWith("auth.") || op === "visits.comms" || op === "customers.chat" ? API.replace(/\/api$/, "/remindpanel") : API, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ op, ...args, token }) });
   } catch { return { ok: false, error: errEn("تعذر الاتصال. تحقق من الإنترنت وحاول مرة ثانية.") }; }
   if (r.status === 401) { gate(true); return { ok: false, error: errEn("انتهت الجلسة") }; }
   const out = await r.json().catch(() => ({ ok: false, error: L("رد غير مفهوم من الخادم", "The server returned an unexpected response") }));
