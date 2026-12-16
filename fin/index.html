@@ -648,7 +648,7 @@ function expForm(x = null) {
     </div>
     <label class="f"><span>${L("الزيارة", "Visit")}</span><select id="vis"><option value="">${L("بدون زيارة", "No visit")}</option></select></label>
     <label class="f"><span>${L("ملاحظة", "Note")}</span><textarea id="note" maxlength="600">${esc(x?.note || "")}</textarea></label>
-    <div class="f"><span>${L("صورة الفاتورة", "Receipt photo")}</span><div class="photo-in"><input type="file" id="pic" accept="image/*,application/pdf" capture="environment"><span id="picV">${x?.photo ? "📎" : ""}</span></div></div>
+    <div class="f"><span>${L("صورة الفاتورة", "Receipt photo")}</span><div class="photo-in"><input type="file" id="pic" accept="image/*,application/pdf"><span id="picV">${x?.photo ? "📎" : ""}</span></div></div>
     <p class="err" id="er"></p>
     <div class="acts"><button class="btn" id="sv">${L("حفظ", "Save")}</button><button type="button" class="btn quiet" id="cx">${L("إلغاء", "Cancel")}</button></div></form>`;
   d.showModal();
