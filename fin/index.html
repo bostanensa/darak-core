@@ -249,25 +249,29 @@ async function viewProd() {
   const byBrand = {};
   for (const p of r.rows) (byBrand[p.brandId] ??= []).push(p);
   $("#pBody").innerHTML = Object.entries(byBrand).map(([b, rows]) => `<div class="day"><span>${esc(brandName(b))}</span></div><div class="list">${rows.map((p) => `<button class="row" data-prod="${p.id}">
-    <span class="who">${esc(EN ? p.en || p.ar : p.ar)} ${p.active ? "" : `<span class="pill off">${L("مخفي", "Hidden")}</span>`}</span>
-    <span class="amt">${p.diff == null ? `<span class="pill wait">${L("بدون تكلفة", "No cost")}</span>` : diffPill(p.diff)}${p.margin != null ? `<small class="hint"><bdi class="num">${p.margin}%</bdi></small>` : ""}</span>
+    <span class="who">${esc(EN ? p.en || p.ar : p.ar)} ${p.kind === "sub" ? `<span class="pill sky">${L("اشتراك", "Subscription")}</span>` : p.kind === "sale" ? `<span class="pill">${L("بيع", "Sale")}</span>` : ""} ${p.active ? "" : `<span class="pill off">${L("مخفي", "Hidden")}</span>`}</span>
+    <span class="amt">${p.kind === "sub" ? "" : p.diff == null ? `<span class="pill wait">${L("بدون تكلفة", "No cost")}</span>` : diffPill(p.diff)}${p.margin != null ? `<small class="hint"><bdi class="num">${p.margin}%</bdi></small>` : ""}</span>
     <span class="sub">${L("البيع", "Sells at")} ${p.priceFrom ? L("من ", "from ") : ""}${sar(p.price)}${p.cost != null ? ` · ${L("التكلفة", "Costs")} ${sar(p.cost)}` : ""}</span></button>`).join("")}</div>`).join("");
   $("#pBody").onclick = (e) => { const b = e.target.closest("[data-prod]"); if (b) prodForm(S.prodRows.find((p) => p.id === b.dataset.prod)); };
 }
 function prodForm(p) {
   const d = $("#dlg");
   d.innerHTML = `<form class="dlg" id="pf"><h3>${esc(EN ? p.en || p.ar : p.ar)}</h3><p class="hint">${L("سعر البيع", "Selling price")}: ${sar(p.price)}</p>
-    <label class="f"><span>${L("تكلفة المنتج على دارك", "What it costs Darak")}</span><input class="big num" id="cost" inputmode="decimal" value="${p.cost ?? ""}"></label>
+    <div class="f"><span>${L("النوع", "Type")}</span><div class="chips" id="kd"><button type="button" class="chip" data-k="sale" aria-pressed="${p.kind !== "sub"}">${L("منتج بيع", "Product for sale")}</button><button type="button" class="chip" data-k="sub" aria-pressed="${p.kind === "sub"}">${L("اشتراك", "Subscription")}</button></div></div>
+    <label class="f" id="costF"><span>${L("تكلفة المنتج على دارك", "What it costs Darak")}</span><input class="big num" id="cost" inputmode="decimal" value="${p.cost ?? ""}"></label>
     <p id="pv" class="hint"></p>
     <label class="f"><span>${L("ملاحظة", "Note")}</span><input id="note" maxlength="300" value="${esc(p.note || "")}"></label>
     <p class="err" id="er"></p><div class="acts"><button class="btn">${L("حفظ", "Save")}</button><button type="button" class="btn quiet" id="cx">${L("إلغاء", "Cancel")}</button></div></form>`;
   d.showModal();
   const show = () => { const c = Number(digits($("#cost").value)); $("#pv").innerHTML = $("#cost").value && Number.isFinite(c) ? `${L("الفرق", "Difference")}: ${sar(p.price - c)}${p.price ? ` · <bdi class="num">${Math.round(((p.price - c) / p.price) * 1000) / 10}%</bdi>` : ""}` : ""; };
   show(); $("#cost").oninput = show;
+  let kind = p.kind === "sub" ? "sub" : "sale";
+  const kd = () => { $("#kd").querySelectorAll("[data-k]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === kind)); $("#costF").hidden = $("#pv").hidden = kind === "sub"; };
+  kd(); $("#kd").onclick = (e) => { const b = e.target.closest("[data-k]"); if (b) { kind = b.dataset.k; kd(); } };
   $("#cx").onclick = () => d.close();
   $("#pf").onsubmit = async (e) => {
     e.preventDefault();
-    const r = await api("products.cost", { id: p.id, cost: digits($("#cost").value), note: $("#note").value });
+    const r = await api("products.cost", { id: p.id, kind, cost: kind === "sub" ? "" : digits($("#cost").value), note: $("#note").value });
     if (!r.ok) { $("#er").textContent = r.error; return; }
     d.close(); toast(L("انحفظ", "Saved")); viewProd();
   };
