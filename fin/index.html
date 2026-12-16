@@ -318,8 +318,8 @@ async function viewMonths() {
   S.monthsCache = r;
   const cur = S.today.slice(0, 7);
   const bal = S.balances.filter((b) => b.given || b.spent);
-  const tv = r.months.reduce((t, x) => t + (x.visits || 0), 0), ts = r.months.reduce((t, x) => t + (x.spent || 0), 0);
-  const avg = r.months.length ? `<div class="card avgc"><div class="mh"><b>${L("المتوسط", "Average")}</b><span class="pill">${L(`${r.months.length} أشهر`, `${r.months.length} months`)}</span></div>
+  const gg = (x) => x.byGroup?.garden || {}, tv = r.months.reduce((t, x) => t + (gg(x).visits || 0), 0), ts = r.months.reduce((t, x) => t + (gg(x).spent || 0), 0);
+  const avg = r.months.length ? `<div class="card avgc"><div class="mh"><b>${L("متوسط الحديقة", "Garden average")}</b><span class="pill">${L(`${r.months.length} أشهر`, `${r.months.length} months`)}</span></div>
     <div class="mstats"><div><b>${k0(tv)}</b><span>${L("الزيارات", "Visits")}</span></div><div><b>${k0(ts)}</b><span>${L("المصروفات", "Expenses")}</span></div><div><b>${tv ? k0(ts / tv) : "—"}</b><span>${L("لكل زيارة", "Per visit")}</span></div></div></div>` : "";
   $("#mBody").innerHTML = avg + (r.months.length ? `<div class="mgrid">${r.months.map((x, i) => {
     const net = x.income - x.spent, prev = r.months[i + 1];
