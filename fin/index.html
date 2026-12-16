@@ -108,6 +108,11 @@ button.row:hover{background:var(--mist)}
 details.card>summary{cursor:pointer;list-style-position:inside}
 .two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;align-items:start}
 .kpi small{display:block;margin-top:2px}
+.scroll{overflow-x:auto}
+table.mt{width:100%;border-collapse:collapse;font-size:14.5px}
+table.mt th,table.mt td{padding:9px 10px;text-align:start;border-top:1px solid var(--line);white-space:nowrap}
+table.mt th{color:var(--muted);font-weight:500;font-size:13px}
+table.mt tr.tot td{background:var(--mist)}
 .teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
 .team{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
 .team b{font-size:16px}
@@ -230,7 +235,7 @@ const skel = (n = 3) => Array.from({ length: n }, () => `<div class="skel"></div
 // ---------- shell ----------
 let pendingCount = 0;
 function shell() {
-  const tabs = [["months", L("الشهور", "Months")], ["exp", L("المصروفات", "Expenses")], ["cust", L("العهد", "Custody")], ["inc", L("الدخل", "Income")], ["set", L("الإعدادات", "Settings")]];
+  const tabs = [["months", L("الشهور", "Months")], ["exp", L("المصروفات", "Expenses")], ["cust", L("العهد", "Custody")], ["inc", L("الدخل", "Income")], ["prod", L("المنتجات", "Products")], ["set", L("الإعدادات", "Settings")]];
   $("#app").innerHTML = `<header class="top"><div class="brand"><b>${L("دارك", "Darak")}</b><span>${L("المالية", "Finance")}</span>
     <div class="tools"><a href="/">${L("العمليات", "Operations")}</a><button id="lang">${EN ? "عربي" : "English"}</button></div></div>
     <nav class="tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${t}${k === "exp" && pendingCount ? `<span class="dot num">${pendingCount}</span>` : ""}</button>`).join("")}</nav></header>
@@ -240,7 +245,41 @@ function shell() {
   $("#fab").onclick = () => expForm();
   draw();
 }
-function draw() { ({ months: () => (S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, set: viewSet })[S.tab](); }
+function draw() { ({ months: () => (S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, prod: viewProd, set: viewSet })[S.tab](); }
+// ---------- products: the selling price (from the platform), Darak's cost and the difference ----------
+async function viewProd() {
+  const m = $("#main");
+  m.innerHTML = `<div class="bar"><h2>${L("المنتجات", "Products")}</h2></div><div id="pBody">${skel(4)}</div>`;
+  const r = await api("products.list");
+  if (S.tab !== "prod") return;
+  if (!r.ok) { $("#pBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  S.prodRows = r.rows;
+  const byBrand = {};
+  for (const p of r.rows) (byBrand[p.brandId] ??= []).push(p);
+  $("#pBody").innerHTML = Object.entries(byBrand).map(([b, rows]) => `<div class="day"><span>${esc(brandName(b))}</span></div><div class="list">${rows.map((p) => `<button class="row" data-prod="${p.id}">
+    <span class="who">${esc(EN ? p.en || p.ar : p.ar)} ${p.active ? "" : `<span class="pill off">${L("مخفي", "Hidden")}</span>`}</span>
+    <span class="amt">${p.diff == null ? `<span class="pill wait">${L("بدون تكلفة", "No cost")}</span>` : diffPill(p.diff)}${p.margin != null ? `<small class="hint"><bdi class="num">${p.margin}%</bdi></small>` : ""}</span>
+    <span class="sub">${L("البيع", "Sells at")} ${p.priceFrom ? L("من ", "from ") : ""}${sar(p.price)}${p.cost != null ? ` · ${L("التكلفة", "Costs")} ${sar(p.cost)}` : ""}</span></button>`).join("")}</div>`).join("");
+  $("#pBody").onclick = (e) => { const b = e.target.closest("[data-prod]"); if (b) prodForm(S.prodRows.find((p) => p.id === b.dataset.prod)); };
+}
+function prodForm(p) {
+  const d = $("#dlg");
+  d.innerHTML = `<form class="dlg" id="pf"><h3>${esc(EN ? p.en || p.ar : p.ar)}</h3><p class="hint">${L("سعر البيع", "Selling price")}: ${sar(p.price)}</p>
+    <label class="f"><span>${L("تكلفة المنتج على دارك", "What it costs Darak")}</span><input class="big num" id="cost" inputmode="decimal" value="${p.cost ?? ""}"></label>
+    <p id="pv" class="hint"></p>
+    <label class="f"><span>${L("ملاحظة", "Note")}</span><input id="note" maxlength="300" value="${esc(p.note || "")}"></label>
+    <p class="err" id="er"></p><div class="acts"><button class="btn">${L("حفظ", "Save")}</button><button type="button" class="btn quiet" id="cx">${L("إلغاء", "Cancel")}</button></div></form>`;
+  d.showModal();
+  const show = () => { const c = Number(digits($("#cost").value)); $("#pv").innerHTML = $("#cost").value && Number.isFinite(c) ? `${L("الفرق", "Difference")}: ${sar(p.price - c)}${p.price ? ` · <bdi class="num">${Math.round(((p.price - c) / p.price) * 1000) / 10}%</bdi>` : ""}` : ""; };
+  show(); $("#cost").oninput = show;
+  $("#cx").onclick = () => d.close();
+  $("#pf").onsubmit = async (e) => {
+    e.preventDefault();
+    const r = await api("products.cost", { id: p.id, cost: digits($("#cost").value), note: $("#note").value });
+    if (!r.ok) { $("#er").textContent = r.error; return; }
+    d.close(); toast(L("انحفظ", "Saved")); viewProd();
+  };
+}
 function bindPeriod(redraw) {
   $("#main").querySelectorAll("[data-period]").forEach((b) => (b.onclick = () => { S.period = b.dataset.period; redraw(); }));
   const f = $("#pFrom"), t = $("#pTo");
@@ -252,6 +291,14 @@ const MONTHS = EN ? ["January", "February", "March", "April", "May", "June", "Ju
   : ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 const monthName = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const monthEnd = (m) => addDays(addDays(m + "-28", 4).slice(0, 7) + "-01", -1);
+const GROUPS = [
+  { key: "garden", ar: "الحديقة", en: "Garden", icon: "🌿", secs: ["garden", "irrig", "pest", "inspect", "supplies"] },
+  { key: "home", ar: "صيانة المنزل", en: "Home maintenance", icon: "🔧", secs: ["plumb"] },
+  { key: "ac", ar: "التكييف", en: "Air conditioning", icon: "❄️", secs: ["ac"] },
+  { key: "heater", ar: "السخان", en: "Water heaters", icon: "🔥", secs: ["heater"] },
+];
+const groupName = (k) => { const g = GROUPS.find((x) => x.key === k); return g ? `${g.icon} ${EN ? g.en : g.ar}` : L("عام", "General"); };
+const perVisit = (spent, n) => (n ? sar(Math.round(spent / n)) : "—");
 const PAL = ["#1C5743", "#B8923A", "#1C6A93", "#8A5A00", "#6E4F8F", "#3E8E7E", "#B5654A", "#5E7A99", "#8C7A2E", "#5F8A3C", "#A0526D", "#4F6D7A"];
 const catColor = (id) => { const i = S.cats.findIndex((c) => c.id === id); return i < 0 ? "var(--line)" : PAL[i % PAL.length]; };
 const pct = (a, b) => (b ? `<bdi class="num">${Math.round((a / b) * 100)}%</bdi>` : "—");
@@ -281,7 +328,7 @@ async function viewMonths() {
       <div class="mh"><b>${esc(monthName(x.month))}</b>${x.month === cur ? `<span class="pill gold">${L("الشهر الحالي", "This month")}</span>` : ""}${x.pending ? `<span class="pill wait">${L("ينتظر اعتمادك", "Awaiting approval")}</span>` : ""}</div>
       <div class="mbig"><b class="${net < 0 ? "neg" : ""}">${k0(net)}</b><span>${L("ر.س صافي", "SAR net")}</span>${delta}</div>
       ${catStrip(x.expCat, x.spent)}
-      <div class="mstats"><div><b>${k0(x.income)}</b><span>${L("الدخل", "Income")}</span></div><div><b>${k0(x.spent)}</b><span>${L("المصروفات", "Expenses")}</span></div><div><b>${pct(x.spent, x.income)}</b><span>${L("من الدخل", "Of income")}</span></div></div>
+      <div class="mstats"><div><b>${k0(x.income)}</b><span>${L("الدخل", "Income")}</span></div><div><b>${k0(x.spent)}</b><span>${L("المصروفات", "Expenses")}</span></div><div><b>${x.visits ? k0(x.spent / x.visits) : "—"}</b><span>${L(`لكل زيارة · ${x.visits}`, `Per visit · ${x.visits}`)}</span></div></div>
     </button>`;
   }).join("")}</div>` : `<div class="list"><div class="empty">${L("لا توجد سجلات", "No records")}</div></div>`)
   + (bal.length ? `<div class="card" style="margin-top:14px"><h3>${L("العهد الحالية", "Custody now")}</h3>${bal.map((b) => `<div class="hrow"><div class="nm">${esc(teamName(b.teamId))}</div><div></div><div class="val">${sar(b.left)}</div></div>`).join("")}</div>` : "");
@@ -290,7 +337,7 @@ async function viewMonth(mo) {
   S.month = mo;
   const m = $("#main"), from = mo + "-01", to = monthEnd(mo);
   m.innerHTML = `<div class="bar"><button class="btn quiet" id="back">${L("→ الشهور", "← Months")}</button><h2>${esc(monthName(mo))}</h2></div><div id="mBody">${skel(4)}</div>`;
-  const [sum, ex, inc] = await Promise.all([api("summary", { from, to }), api("exp.list", { from, to }), api("inc.list", { from, to })]);
+  const [sum, ex, inc, cv] = await Promise.all([api("summary", { from, to }), api("exp.list", { from, to }), api("inc.list", { from, to }), api("visits.costed", { from, to })]);
   if (S.month !== mo || S.tab !== "months") return;
   if (!sum.ok || !ex.ok || !inc.ok) { $("#mBody").innerHTML = `<div class="empty">${esc(sum.error || ex.error || inc.error)}</div>`; return; }
   S.expRows = ex.rows; S.incRows = inc.rows;
@@ -311,15 +358,44 @@ async function viewMonth(mo) {
   const byDay = `<div class="card"><h3>${L("أيام الشهر", "Days of the month")}</h3><div class="glegend"><span><i style="background:var(--gold)"></i>${L("الدخل", "Income")}</span><span><i style="background:var(--green-2)"></i>${L("المصروفات", "Expenses")}</span></div>
     <div class="dchart">${dayv.map((d, i) => { const ds = `${mo}-${String(i + 1).padStart(2, "0")}`; return `<div class="${ds > S.today ? "f" : ""}" title="${esc(dayLabel(ds))}: ${n2(d.in)} / ${n2(d.out)}"><span><i class="in" style="height:${d.in ? Math.max(4, (d.in / top) * 100) : 0}%"></i><i style="height:${d.out ? Math.max(4, (d.out / top) * 100) : 0}%"></i></span></div>`; }).join("")}</div>
     <div class="dlab">${dayv.map((_, i) => `<span class="num">${(i + 1) % 5 === 0 || i === 0 ? i + 1 : ""}</span>`).join("")}</div></div>`;
+  // execution against cost: done visits of the month (the service log) and what each department spent
+  const vg = sum.visitsByGroup || {}, nAll = Object.values(vg).reduce((a, b) => a + b, 0);
+  const spentG = {}; for (const [sec, v] of Object.entries(sum.bySec)) { const g = (GROUPS.find((x) => x.secs.includes(sec)) || {}).key || "-"; spentG[g] = (spentG[g] || 0) + v; }
+  const gRows = GROUPS.filter((g) => vg[g.key] || spentG[g.key]);
+  const byExec = `<div class="card" style="padding-inline:0"><h3 style="padding-inline:16px">${L("التنفيذ والتكلفة", "Execution and cost")}</h3><div class="scroll"><table class="mt"><thead><tr><th>${L("القسم", "Department")}</th><th>${L("زيارات منفذة", "Visits done")}</th><th>${L("المصروف", "Spent")}</th><th>${L("تكلفة الزيارة", "Cost per visit")}</th></tr></thead><tbody>
+    ${gRows.map((g) => `<tr><td>${groupName(g.key)}</td><td class="num">${vg[g.key] || 0}</td><td>${sar(spentG[g.key] || 0)}</td><td><b>${perVisit(spentG[g.key] || 0, vg[g.key] || 0)}</b></td></tr>`).join("")}
+    ${spentG["-"] ? `<tr><td>${L("عام", "General")}</td><td class="hint">—</td><td>${sar(spentG["-"])}</td><td class="hint">—</td></tr>` : ""}
+    <tr class="tot"><td><b>${L("الكل", "All")}</b></td><td class="num"><b>${nAll}</b></td><td><b>${sar(sum.spent)}</b></td><td><b>${perVisit(sum.spent, nAll)}</b></td></tr></tbody></table></div></div>`;
+  const costed = cv.ok && cv.rows.length ? `<div class="card"><h3>${L("زيارات لها مصروف", "Visits with expenses")}</h3><div class="list">${cv.rows.map(costedRow).join("")}</div></div>` : "";
   const big = [...ex.rows].filter((x) => x.status === "approved").sort((a, b) => b.amount - a.amount);
   const expList = `<details class="card" ${ex.rows.some((x) => x.status === "pending") ? "open" : ""}><summary><b>${L("مستندات المصروفات", "Expense documents")}</b> <span class="pill num">${ex.rows.length}</span></summary><div class="list" style="margin-top:10px">${[...ex.rows.filter((x) => x.status === "pending"), ...big, ...ex.rows.filter((x) => x.status === "rejected")].map(expRow).join("") || `<div class="empty">—</div>`}</div></details>`;
   const incList = `<details class="card"><summary><b>${L("طلبات الدخل", "Income orders")}</b> <span class="pill num">${inc.rows.length}</span></summary><div class="list" style="margin-top:10px">${inc.rows.map(incRow).join("") || `<div class="empty">—</div>`}</div></details>`;
-  $("#mBody").innerHTML = kpis + `<div class="two-col"><div>${byExp}${bySec}${byInc}</div><div>${byDay}${expList}${incList}</div></div>`;
+  $("#mBody").innerHTML = kpis + `<div class="two-col"><div>${byExec}${byExp}${byInc}</div><div>${byDay}${costed}${expList}${incList}</div></div>`;
   m.onclick = (e) => {
     if (e.target.closest("#back")) return viewMonths();
     const b = e.target.closest("[data-exp]"); if (b) return expView(S.expRows.find((x) => x.id === b.dataset.exp));
     const c = e.target.closest("[data-inc]"); if (c) return incOpen(c.dataset.inc);
+    const v = e.target.closest("[data-visit]"); if (v) return visitFin(v.dataset.visit);
   };
+}
+const diffPill = (d) => `<span class="pill ${d < 0 ? "bad" : ""}">${d < 0 ? L("خسارة", "Loss") : L("ربح", "Profit")} <bdi class="num">${n2(Math.abs(d))}</bdi></span>`;
+function costedRow(v) {
+  return `<button class="row" data-visit="${v.id}"><span class="who">#<bdi class="num">${v.no}</bdi> · ${esc(v.service || "")}</span>
+    <span class="amt">${diffPill(v.diff)}</span><span class="sub">${dayLabel(v.date)} · ${L("السعر", "Price")} ${sar(v.price)} · ${L("المصروف", "Spent")} ${sar(v.spent)}</span></button>`;
+}
+// one visit's money: price, expenses linked to it, product cost and the difference
+async function visitFin(id) {
+  const d = $("#dlg");
+  d.innerHTML = `<div class="dlg">${skel(2)}</div>`; d.showModal();
+  const r = await api("visit.fin", { id });
+  if (!r.ok) { d.innerHTML = `<div class="dlg"><p class="err">${esc(r.error)}</p><div class="acts"><button class="btn quiet" id="cl">${L("إغلاق", "Close")}</button></div></div>`; $("#cl").onclick = () => d.close(); return; }
+  const v = r.visit;
+  d.innerHTML = `<div class="dlg"><h3>#<bdi class="num">${v.no}</bdi> · ${esc(v.service || "")}</h3><p class="hint">${dayLabel(v.date)} · ${esc(v.customer || "")}${v.subscription ? ` · ${L("من اشتراك", "From a plan")}` : ""}</p>
+    <div class="kpis"><div class="kpi"><span>${L("السعر", "Price")}</span><b>${sar(v.price)}</b></div><div class="kpi"><span>${L("المصروف عليها", "Spent on it")}</span><b>${sar(r.spent)}</b></div><div class="kpi ${r.diff < 0 ? "neg" : "pos"}"><span>${L("الفرق", "Difference")}</span><b>${sar(r.diff)}</b></div></div>
+    ${v.productCost != null ? `<p class="hint">${L("تكلفة المنتج المسجلة", "Recorded product cost")}: ${sar(v.productCost)}</p>` : ""}
+    <div class="list">${r.expenses.map(expRow).join("") || `<div class="empty">—</div>`}</div>
+    <div class="acts"><button class="btn quiet" id="cl">${L("إغلاق", "Close")}</button></div></div>`;
+  $("#cl").onclick = () => d.close();
 }
 
 // ---------- expenses ----------
@@ -344,7 +420,7 @@ async function viewExp() {
 function expRow(x) {
   const st = x.status === "pending" ? `<span class="pill wait">${L("بانتظار اعتمادك", "Awaiting approval")}</span>` : x.status === "rejected" ? `<span class="pill bad">${L("مرفوض", "Rejected")}</span>` : "";
   const it = itemOf(x.itemId);
-  const bits = [x.paidFrom === "custody" ? `${L("عهدة", "Custody")} · ${esc(teamName(x.teamId))}` : "", secName(x.sectionId), x.photo ? "📎" : "", x.note ? esc(x.note) : ""].filter(Boolean).join(" · ");
+  const bits = [x.visitId ? "🔗" : "", x.paidFrom === "custody" ? `${L("عهدة", "Custody")} · ${esc(teamName(x.teamId))}` : "", secName(x.sectionId), x.photo ? "📎" : "", x.note ? esc(x.note) : ""].filter(Boolean).join(" · ");
   return `<button class="row" data-exp="${x.id}"><span class="who">${esc(catName(x.categoryId))}${it ? ` · ${esc(it.name)}${x.qty ? ` × <bdi class="num">${n2(x.qty)}</bdi>` : ""}` : ""} ${st}</span>
     <span class="amt">${sar(x.amount)}<small class="hint"><bdi class="num">${esc(x.ref || "#" + x.no)}</bdi></small></span><span class="sub">${bits || "&nbsp;"}</span></button>`;
 }
@@ -356,6 +432,7 @@ function expView(x) {
     ${x.paidFrom === "custody" ? `<p>${L("من عهدة", "From the custody of")} ${esc(teamName(x.teamId))}</p>` : ""}
     ${x.note ? `<p>${esc(x.note)}</p>` : ""}${x.rejectReason ? `<p class="err">${esc(x.rejectReason)}</p>` : ""}
     ${/^https:\/\/drive\.google\.com\//.test(x.doc || "") ? `<p><a href="${esc(x.doc)}" target="_blank" rel="noopener">${L("فتح المستند", "Open the document")}</a></p>` : ""}
+    ${x.visitId ? `<p><button class="btn ghost" id="vf">${L("الزيارة: السعر والتكلفة", "The visit: price and cost")}</button></p>` : ""}
     <div id="ph"></div>
     <div class="acts">${x.status === "pending" ? `<button class="btn" id="ok">${L("اعتماد", "Approve")}</button><button class="btn danger" id="no">${L("رفض", "Reject")}</button>` : `<button class="btn quiet" id="ed">${L("تعديل", "Edit")}</button>`}
     <button class="btn quiet grow" id="cl">${L("إغلاق", "Close")}</button><button class="btn danger" id="del">${L("حذف", "Delete")}</button></div></div>`;
@@ -363,6 +440,7 @@ function expView(x) {
   if (x.photo) api("exp.photo", { id: x.id }).then((r) => { if (r.ok && $("#ph")) $("#ph").innerHTML = /\.pdf/i.test(r.url) ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${L("فتح الفاتورة", "Open the receipt")}</a>` : `<a href="${esc(r.url)}" target="_blank" rel="noopener"><img src="${esc(r.url)}" alt="" style="max-width:100%;border-radius:8px;margin:6px 0"></a>`; });
   $("#cl").onclick = () => d.close();
   if ($("#ed")) $("#ed").onclick = () => { d.close(); expForm(x); };
+  if ($("#vf")) $("#vf").onclick = () => visitFin(x.visitId);
   const review = async (approve) => {
     let reason = "";
     if (!approve) { reason = prompt(L("سبب الرفض (اختياري)", "Reason (optional)")) ?? null; if (reason === null) return; }
@@ -410,6 +488,7 @@ function expForm(x = null) {
       <label class="f"><span>${L("القسم", "Department")}</span><select id="sec"><option value="">${L("عام", "General")}</option>${S.sections.filter((s) => s.active || s.id === x?.sectionId).map((s) => `<option value="${s.id}" ${x?.sectionId === s.id ? "selected" : ""}>${esc(secName(s.id))}</option>`).join("")}</select></label>
       <label class="f"><span>${L("الفريق", "Team")}</span><select id="team"><option value="">—</option>${teams.map((t) => `<option value="${t.id}" ${x?.paidFrom !== "custody" && x?.teamId === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
     </div>
+    <label class="f"><span>${L("الزيارة", "Visit")}</span><select id="vis"><option value="">${L("بدون زيارة", "No visit")}</option></select></label>
     <label class="f"><span>${L("ملاحظة", "Note")}</span><textarea id="note" maxlength="600">${esc(x?.note || "")}</textarea></label>
     <div class="f"><span>${L("صورة الفاتورة", "Receipt photo")}</span><div class="photo-in"><input type="file" id="pic" accept="image/*,application/pdf" capture="environment"><span id="picV">${x?.photo ? "📎" : ""}</span></div></div>
     <p class="err" id="er"></p>
@@ -422,6 +501,16 @@ function expForm(x = null) {
       <label class="f"><span>${L("الكمية", "Quantity")}</span><input id="qty" class="num" inputmode="decimal" value="${x?.qty ?? ""}"></label></div>` : "";
   };
   drawItems();
+  // the visits of the chosen day, to link this expense to one (its department follows the visit)
+  const loadVisits = async () => {
+    const r = await api("visits.day", { date: $("#dt").value });
+    const sel = $("#vis"); if (!sel) return;
+    const rows = r.ok ? r.rows : [];
+    sel.innerHTML = `<option value="">${L("بدون زيارة", "No visit")}</option>` + rows.map((v) => `<option value="${v.id}" data-sec="${esc(v.sectionId)}" ${x?.visitId === v.id ? "selected" : ""}>#${v.no} · ${esc(v.service || "")}${v.time ? ` · ${esc(v.time)}` : ""}</option>`).join("")
+      + (x?.visitId && !rows.some((v) => v.id === x.visitId) ? `<option value="${x.visitId}" selected>${L("الزيارة المربوطة", "Linked visit")}</option>` : "");
+  };
+  loadVisits(); $("#dt").onchange = loadVisits;
+  $("#vis").onchange = () => { const o = $("#vis").selectedOptions[0]; if (o?.dataset.sec && S.sections.some((s) => s.id === o.dataset.sec)) $("#sec").value = o.dataset.sec; };
   const teamBox = () => ($("#team").closest(".f").hidden = $("#from").value !== "company");
   teamBox(); $("#from").onchange = teamBox;
   $("#cats").onclick = (e) => { const b = e.target.closest("[data-c]"); if (!b) return; st.cat = b.dataset.c; $("#cats").querySelectorAll("[data-c]").forEach((c) => c.setAttribute("aria-pressed", c.dataset.c === st.cat)); drawItems(); };
@@ -432,7 +521,7 @@ function expForm(x = null) {
     const from = $("#from").value;
     const body = { id: x?.id, amount: digits($("#amt").value), categoryId: st.cat, date: $("#dt").value, sectionId: $("#sec").value, note: $("#note").value,
       paidFrom: from === "company" ? "company" : "custody", teamId: from === "company" ? $("#team").value : from,
-      itemId: $("#item")?.value || "", qty: digits($("#qty")?.value || "") };
+      itemId: $("#item")?.value || "", qty: digits($("#qty")?.value || ""), visitId: $("#vis").value };
     if (st.photo) { body.photoData = st.photo.data; body.photoType = st.photo.type; }
     $("#sv").disabled = true;
     const r = await api("exp.save", body);
