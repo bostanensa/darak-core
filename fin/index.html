@@ -58,6 +58,7 @@ button.row:hover{background:var(--mist)}
 .row .sub{color:var(--muted);font-size:14px}
 .row .amt{grid-row:1 / span 2;grid-column:2;text-align:end;font-weight:600}
 .row .amt small{display:block;font-weight:400}
+.catg{padding:0;margin-bottom:10px}.catg summary{display:flex;align-items:center;gap:10px;padding:14px 16px;cursor:pointer;list-style:none}.catg summary::-webkit-details-marker{display:none}.catg summary .nm{flex:1;font-weight:600}.catg .list{padding:0 10px 10px}
 .day{font-size:14px;color:var(--muted);margin:18px 0 6px;font-weight:500;display:flex;justify-content:space-between}
 .pill{font-size:12.5px;border-radius:999px;padding:2px 10px;background:var(--leaf);color:var(--accent);white-space:nowrap}
 .pill.wait{background:var(--warn-soft);color:var(--warn)}
@@ -543,17 +544,30 @@ async function viewExp() {
   if (!r.ok) { $("#expBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   S.expRows = r.rows;
   if (!r.rows.length) { $("#expBody").innerHTML = `<div class="empty">${expFilter === "pending" ? L("ما فيه مصروفات تنتظر اعتمادك", "Nothing awaiting your approval") : L("ما فيه مصروفات في هذا الشهر", "No expenses this month")}</div>`; return; }
+  if (expFilter !== "pending") {
+    // a month opens by category: each with its count and total, its documents inside
+    const byCat = {};
+    for (const x of r.rows) (byCat[x.categoryId || "-"] ??= []).push(x);
+    const sum = (rows) => rows.filter((x) => x.status === "approved").reduce((t, x) => t + x.amount, 0);
+    const open = S.expCatOpen || "";
+    $("#expBody").innerHTML = Object.entries(byCat).sort((a, b) => sum(b[1]) - sum(a[1])).map(([k, rows]) => `<details class="card catg" data-cg="${esc(k)}" ${open === k ? "open" : ""}><summary><span class="nm"><i class="sw" style="background:${catColor(k)}"></i>${esc(k === "-" ? L("بدون بند", "No category") : catName(k))}</span>
+      <span class="hint"><bdi class="num">${rows.length}</bdi> ${L("حركة", "entries")}</span><b>${sar(sum(rows))}</b></summary>
+      <div class="list">${rows.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).map((x) => expRow(x, true)).join("")}</div></details>`).join("");
+    $("#expBody").querySelectorAll("details").forEach((dt) => dt.addEventListener("toggle", () => { if (dt.open) S.expCatOpen = dt.dataset.cg; }));
+    $("#expBody").onclick = (e) => { const b = e.target.closest("[data-exp]"); if (b) expView(S.expRows.find((x) => x.id === b.dataset.exp)); };
+    return;
+  }
   const byDay = {};
   for (const x of r.rows) (byDay[x.date] ??= []).push(x);
   $("#expBody").innerHTML = Object.entries(byDay).map(([d, rows]) => { const tot = rows.filter((x) => x.status === "approved").reduce((s, x) => s + x.amount, 0); return `<div class="day"><span>${dayLabel(d)}</span><span>${tot ? sar(tot) : ""}</span></div>
     <div class="list">${rows.map(expRow).join("")}</div>`; }).join("");
   $("#expBody").onclick = (e) => { const b = e.target.closest("[data-exp]"); if (b) expView(S.expRows.find((x) => x.id === b.dataset.exp)); };
 }
-function expRow(x) {
+function expRow(x, inCat = false) {
   const st = x.status === "pending" ? `<span class="pill wait">${L("بانتظار اعتمادك", "Awaiting approval")}</span>` : x.status === "rejected" ? `<span class="pill bad">${L("مرفوض", "Rejected")}</span>` : "";
   const it = itemOf(x.itemId);
   const bits = [x.visitId ? "🔗" : "", x.paidFrom === "custody" ? `${L("عهدة", "Custody")} · ${esc(teamName(x.teamId))}` : "", secName(x.sectionId), x.photo ? "📎" : "", x.note ? esc(x.note) : ""].filter(Boolean).join(" · ");
-  return `<button class="row" data-exp="${x.id}"><span class="who">${esc(catName(x.categoryId))}${it ? ` · ${esc(it.name)}${x.qty ? ` × <bdi class="num">${n2(x.qty)}</bdi>` : ""}` : ""} ${st}</span>
+  return `<button class="row" data-exp="${x.id}"><span class="who">${inCat ? dayLabel(x.date) : esc(catName(x.categoryId))}${it ? ` · ${esc(it.name)}${x.qty ? ` × <bdi class="num">${n2(x.qty)}</bdi>` : ""}` : ""} ${st}</span>
     <span class="amt">${sar(x.amount)}<small class="hint"><bdi class="num">${esc(x.ref || "#" + x.no)}</bdi></small></span><span class="sub">${bits || "&nbsp;"}</span></button>`;
 }
 function expView(x) {
@@ -564,6 +578,7 @@ function expView(x) {
     ${x.paidFrom === "custody" ? `<p>${L("من عهدة", "From the custody of")} ${esc(teamName(x.teamId))}</p>` : ""}
     ${x.note ? `<p>${esc(x.note)}</p>` : ""}${x.rejectReason ? `<p class="err">${esc(x.rejectReason)}</p>` : ""}
     ${/^https:\/\/drive\.google\.com\//.test(x.doc || "") ? `<p><a href="${esc(x.doc)}" target="_blank" rel="noopener">${L("فتح المستند", "Open the document")}</a></p>` : ""}
+    ${x.status !== "pending" ? `<label class="f"><span>${L("البند", "Category")}</span><select id="mvCat">${S.cats.filter((c) => c.kind === "expense" && (c.active || c.id === x.categoryId)).map((c) => `<option value="${c.id}" ${c.id === x.categoryId ? "selected" : ""}>${esc(catName(c.id))}</option>`).join("")}</select></label>` : ""}
     ${x.visitId ? `<p><button class="btn ghost" id="vf">${L("الزيارة: السعر والتكلفة", "The visit: price and cost")}</button></p>` : ""}
     <div id="ph"></div>
     <div class="acts">${x.status === "pending" ? `<button class="btn" id="ok">${L("اعتماد", "Approve")}</button><button class="btn danger" id="no">${L("رفض", "Reject")}</button>` : `<button class="btn quiet" id="ed">${L("تعديل", "Edit")}</button>`}
@@ -572,6 +587,11 @@ function expView(x) {
   if (x.photo) api("exp.photo", { id: x.id }).then((r) => { if (r.ok && $("#ph")) $("#ph").innerHTML = /\.pdf/i.test(r.url) ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${L("فتح الفاتورة", "Open the receipt")}</a>` : `<a href="${esc(r.url)}" target="_blank" rel="noopener"><img src="${esc(r.url)}" alt="" style="max-width:100%;border-radius:8px;margin:6px 0"></a>`; });
   $("#cl").onclick = () => d.close();
   if ($("#ed")) $("#ed").onclick = () => { d.close(); expForm(x); };
+  if ($("#mvCat")) $("#mvCat").onchange = async (e) => {
+    const r = await api("exp.save", { id: x.id, amount: x.amount, categoryId: e.target.value, date: x.date, note: x.note, paidFrom: x.paidFrom, teamId: x.teamId, sectionId: x.sectionId, visitId: x.visitId, itemId: x.itemId, qty: x.qty });
+    if (!r.ok) { toast(r.error); e.target.value = x.categoryId; return; }
+    d.close(); toast(L("انتقل للبند", "Moved")); S.monthsCache = null; S.tab === "exp" ? viewExp() : draw();
+  };
   if ($("#vf")) $("#vf").onclick = () => visitFin(x.visitId);
   const review = async (approve) => {
     let reason = "";
