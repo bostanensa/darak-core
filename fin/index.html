@@ -34,6 +34,7 @@ header.top{background:var(--head);color:#fff;padding:14px 20px 0;position:sticky
 .brand{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
 .brand b{font-size:24px;font-weight:600}
 .brand span{color:#E3C77E;font-size:14px}
+.bshare{margin-top:6px;font-size:12.5px;color:var(--muted);font-weight:400}
 .brand .tools{margin-inline-start:auto;display:flex;gap:6px}
 .brand .tools a,.brand .tools button{background:none;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:999px;padding:2px 10px;font-size:13px;text-decoration:none}
 nav.tabs{display:flex;gap:4px;margin-top:10px;overflow-x:auto;scrollbar-width:none}
@@ -219,7 +220,7 @@ const catName = (id) => { const c = catOf(id); return c ? (EN ? c.en || c.ar : c
 const teamName = (id) => S.teams.find((t) => t.id === id)?.name || "";
 const secName = (id) => { const s = S.sections.find((x) => x.id === id); return s ? `${s.emoji || ""} ${EN ? s.en || s.ar : s.ar}`.trim() : ""; };
 const itemOf = (id) => S.items.find((i) => i.id === id);
-const SRC = { manual: () => L("يدوي", "Manual"), salla: () => L("سلة", "Salla"), zid: () => L("زد", "Zid"), gateway: () => L("بوابة دفع", "Payment gateway") };
+const SRC = { manual: () => L("يدوي", "Manual"), salla: () => L("سلة", "Salla"), zid: () => L("زد", "Zid"), gateway: () => L("بوابة دفع", "Payment gateway"), order: () => L("طلب", "Order") };
 const DAYS = EN ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] : ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 function dayLabel(d) {
   const diff = Math.round((Date.parse(d) - Date.parse(S.today)) / 86400000);
@@ -395,6 +396,7 @@ async function moCards(kind) {
       ${catStrip(cats || {}, val(x))}
       <div class="mstats" style="grid-template-columns:repeat(2,1fr)"><div><b>${k0(n)}</b><span>${kind === "exp" ? L("مستند", "Documents") : L("طلب", "Orders")}</span></div>
       ${kind === "exp" ? `<div><b style="font-size:14px">${top ? esc(top[0] === "-" ? L("بدون تصنيف", "Uncategorised") : catName(top[0])) : "—"}</b><span>${L("أكبر بند", "Largest category")}</span></div>` : `<div><b>${n ? k0(x.income / n) : "—"}</b><span>${L("متوسط الطلب", "Average order")}</span></div>`}</div>
+      ${kind === "inc" ? brandShare(x.brands, "income") : ""}
     </button>`;
   }).join("")}</div>`;
 }
@@ -425,6 +427,7 @@ async function viewMonths() {
       <div class="mbig"><b class="${net < 0 ? "neg" : ""}">${k0(net)}</b><span>${L("ر.س صافي", "SAR net")}</span>${delta}</div>
       ${catStrip(x.expCat, x.spent)}
       <div class="mstats"><div><b>${k0(x.income)}</b><span>${L("الدخل", "Income")}</span></div><div><b>${k0(x.spent)}</b><span>${L("المصروفات", "Expenses")}</span></div><div><b>${x.visits ? k0(x.spent / x.visits) : "—"}</b><span>${L(`لكل زيارة · ${x.visits}`, `Per visit · ${x.visits}`)}</span></div></div>
+      ${brandShare(x.brands)}
     </button>`;
   }).join("")}</div>` : `<div class="list"><div class="empty">${L("لا توجد سجلات", "No records")}</div></div>`)
   + (bal.length ? `<div class="card" style="margin-top:14px"><h3>${L("العهد الحالية", "Custody now")}</h3>${bal.map((b) => `<div class="hrow"><div class="nm">${esc(teamName(b.teamId))}</div><div></div><div class="val">${sar(b.left)}</div></div>`).join("")}</div>` : "");
@@ -472,7 +475,7 @@ async function viewMonth(mo) {
   S.expRows = ex.rows; S.incRows = inc.rows;
   const incCat = {}; inc.rows.filter((x) => x.status === "paid").forEach((x) => { const k = x.categoryId || "-"; incCat[k] = (incCat[k] || 0) + x.amount; });
   const kpis = `<div class="kpis">
-    <div class="kpi"><span>${L("الدخل", "Income")}</span><b>${sar(sum.income)}</b><small class="hint">${L(`${inc.rows.length} طلب`, `${inc.rows.length} orders`)}</small></div>
+    <div class="kpi"><span>${L("الدخل", "Income")}</span><b>${sar(sum.income)}</b><small class="hint">${L(`${inc.rows.length} طلب`, `${inc.rows.length} orders`)}</small>${brandShare(Object.fromEntries(Object.entries(sum.byBrand || {}).filter(([k]) => k !== "darak" && k !== "-").map(([k, v]) => [k, { income: v, visits: 0 }])), "income")}</div>
     <div class="kpi"><span>${L("المصروفات", "Expenses")}</span><b>${sar(sum.spent)}</b><small class="hint">${L(`${ex.rows.filter((x) => x.status === "approved").length} مستند`, `${ex.rows.filter((x) => x.status === "approved").length} documents`)}</small></div>
     <div class="kpi ${sum.net >= 0 ? "pos" : "neg"}"><span>${L("الصافي", "Net")}</span><b>${sar(sum.net)}</b><small class="hint">${L("المصروف", "Spent")} ${pct(sum.spent, sum.income)} ${L("من الدخل", "of income")}</small></div>
     ${sum.pending ? `<div class="kpi wait"><span>${L("بانتظار اعتمادك", "Awaiting your approval")}</span><b>${sar(sum.pending)}</b></div>` : ""}</div>`;
@@ -492,7 +495,7 @@ async function viewMonth(mo) {
   const spentG = {}; for (const [sec, v] of Object.entries(sum.bySec)) { const g = (GROUPS.find((x) => x.secs.includes(sec)) || {}).key || "-"; spentG[g] = (spentG[g] || 0) + v; }
   const gRows = GROUPS.filter((g) => vg[g.key] || spentG[g.key]);
   const byExec = `<div class="card" style="padding-inline:0"><h3 style="padding-inline:16px">${L("التنفيذ والتكلفة", "Execution and cost")}</h3><div class="scroll"><table class="mt"><thead><tr><th>${L("القسم", "Department")}</th><th>${L("زيارات منفذة", "Visits done")}</th><th>${L("المصروف", "Spent")}</th><th>${L("تكلفة الزيارة", "Cost per visit")}</th></tr></thead><tbody>
-    ${gRows.map((g) => `<tr><td>${groupName(g.key)}</td><td class="num">${vg[g.key] || 0}</td><td>${sar(spentG[g.key] || 0)}</td><td><b>${perVisit(spentG[g.key] || 0, vg[g.key] || 0)}</b></td></tr>`).join("")}
+    ${gRows.map((g) => `<tr><td>${groupName(g.key)}${brandShare(Object.fromEntries(Object.entries(sum.brandVisits || {}).map(([k, v]) => [k, { income: 0, visits: v[g.key] || 0 }])), "visits")}</td><td class="num">${vg[g.key] || 0}</td><td>${sar(spentG[g.key] || 0)}</td><td><b>${perVisit(spentG[g.key] || 0, vg[g.key] || 0)}</b></td></tr>`).join("")}
     ${spentG["-"] ? `<tr><td>${L("عام", "General")}</td><td class="hint">—</td><td>${sar(spentG["-"])}</td><td class="hint">—</td></tr>` : ""}
     <tr class="tot"><td><b>${L("الكل", "All")}</b></td><td class="num"><b>${nAll}</b></td><td><b>${sar(sum.spent)}</b></td><td><b>${perVisit(sum.spent, nAll)}</b></td></tr></tbody></table></div></div>`;
   const costed = cv.ok && cv.rows.length ? `<div class="card"><h3>${L("زيارات لها مصروف", "Visits with expenses")}</h3><div class="list">${cv.rows.map(costedRow).join("")}</div></div>` : "";
@@ -730,13 +733,16 @@ function custForm(teamId, back) {
 }
 
 const brandName = (id) => S.brands.find((b) => b.id === id)?.name || id;
+// another brand's share (Bostanen), already inside the totals: "منها بستانين: 478 ر.س · 2 زيارة"
+const brandShare = (brands, what = "both") => Object.entries(brands || {}).filter(([, b]) => (what !== "visits" && b.income) || (what !== "income" && b.visits))
+  .map(([id, b]) => `<div class="bshare">${L(`منها ${esc(brandName(id))}:`, `Of which ${esc(brandName(id))}:`)} ${[what !== "visits" && b.income ? `<bdi class="num">${k0(b.income)}</bdi> ${L("ر.س", "SAR")}` : "", what !== "income" && b.visits ? L(`<bdi class="num">${b.visits}</bdi> زيارة`, `<bdi class="num">${b.visits}</bdi> visits`) : ""].filter(Boolean).join(" · ")}</div>`).join("");
 function incRow(x) {
   return `<button class="row" data-inc="${x.id}"><span class="who">${esc(x.categoryId ? catName(x.categoryId) : x.customer || L("دخل", "Income"))} <span class="pill ${x.source === "manual" ? "off" : "sky"}">${SRC[x.source]?.() || x.source}</span>${x.status === "refunded" ? ` <span class="pill bad">${L("مسترجع", "Refunded")}</span>` : ""}</span>
     <span class="amt">${sar(x.amount)}<small class="hint">${x.ref ? `<bdi class="num">${esc(x.ref)}</bdi>` : ""}</small></span><span class="sub">${esc(brandName(x.brandId))}${x.customer ? " · " + esc(x.customer) : ""}${x.note ? " · " + esc(x.note) : ""}</span></button>`;
 }
 function incOpen(id) {
   const x = (S.incRows || []).find((y) => y.id === id);
-  if (x?.source === "manual") incForm(x); else toast(L("دخل المتجر يتعدل من المتجر", "Store income is changed in the store"));
+  if (x?.source === "manual") incForm(x); else toast(x?.source === "order" ? L("هذا الدخل من طلب، ويتعدل من الطلب نفسه", "This income comes from an order; change the order itself") : L("دخل المتجر يتعدل من المتجر", "Store income is changed in the store"));
 }
 // ---------- income ----------
 async function viewInc() {
