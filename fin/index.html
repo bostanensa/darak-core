@@ -513,7 +513,7 @@ function expForm(x = null) {
   $("#vis").onchange = () => { const o = $("#vis").selectedOptions[0]; if (o?.dataset.sec && S.sections.some((s) => s.id === o.dataset.sec)) $("#sec").value = o.dataset.sec; };
   const teamBox = () => ($("#team").closest(".f").hidden = $("#from").value !== "company");
   teamBox(); $("#from").onchange = teamBox;
-  $("#cats").onclick = (e) => { const b = e.target.closest("[data-c]"); if (!b) return; st.cat = b.dataset.c; $("#cats").querySelectorAll("[data-c]").forEach((c) => c.setAttribute("aria-pressed", c.dataset.c === st.cat)); drawItems(); };
+  $("#cats").onclick = (e) => { const b = e.target.closest("[data-c]"); if (!b) return; st.cat = b.dataset.c; $("#cats").querySelectorAll("[data-c]").forEach((c) => c.setAttribute("aria-pressed", c.dataset.c === st.cat)); drawItems(); if (st.cat === "e_wages" && !$("#sec").value && S.sections.some((s) => s.id === "garden")) $("#sec").value = "garden"; };
   $("#pic").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; st.photo = await shrink(f); $("#picV").innerHTML = /^data:image/.test(st.photo.data) ? `<img src="${st.photo.data}" alt="">` : "📎"; };
   $("#cx").onclick = () => d.close();
   $("#ef").onsubmit = async (e) => {
