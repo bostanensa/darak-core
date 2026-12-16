@@ -227,7 +227,7 @@ const skel = (n = 3) => Array.from({ length: n }, () => `<div class="skel"></div
 // ---------- shell ----------
 let pendingCount = 0;
 function shell() {
-  const tabs = [["months", L("الشهور", "Months")], ["exp", L("المصروفات", "Expenses")], ["cust", L("العهد", "Custody")], ["inc", L("الدخل", "Income")], ["prod", L("المنتجات", "Products")], ["set", L("الإعدادات", "Settings")]];
+  const tabs = [["months", L("الشهور", "Months")], ["exp", L("المصروفات", "Expenses")], ["cust", L("العهد", "Custody")], ["inc", L("الدخل", "Income")], ["prod", L("المنتجات", "Products")], ["stock", L("المخزون", "Stock")], ["set", L("الإعدادات", "Settings")]];
   $("#app").innerHTML = `<header class="top"><div class="brand"><b>${L("دارك", "Darak")}</b><span>${L("المالية", "Finance")}</span>
     <div class="tools"><a href="/">${L("العمليات", "Operations")}</a><button id="lang">${EN ? "عربي" : "English"}</button></div></div>
     <nav class="tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${t}${k === "exp" && pendingCount ? `<span class="dot num">${pendingCount}</span>` : ""}</button>`).join("")}</nav></header>
@@ -237,7 +237,7 @@ function shell() {
   $("#fab").onclick = () => expForm();
   draw();
 }
-function draw() { ({ months: () => (S.month === "garden" ? viewGarden() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, prod: viewProd, set: viewSet })[S.tab](); }
+function draw() { ({ months: () => (S.month === "garden" ? viewGarden() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, prod: viewProd, stock: viewStock, set: viewSet })[S.tab](); }
 // ---------- products: the selling price (from the platform), Darak's cost and the difference ----------
 async function viewProd() {
   const m = $("#main");
@@ -274,6 +274,71 @@ function prodForm(p) {
     const r = await api("products.cost", { id: p.id, kind, cost: kind === "sub" ? "" : digits($("#cost").value), note: $("#note").value });
     if (!r.ok) { $("#er").textContent = r.error; return; }
     d.close(); toast(L("انحفظ", "Saved")); viewProd();
+  };
+}
+
+// ---------- stock: what was bought and is held; purchases come in, what is used goes out ----------
+async function viewStock() {
+  const m = $("#main");
+  m.innerHTML = `<div class="bar"><h2>${L("المخزون", "Stock")}</h2><button class="btn ghost" id="addSt">+ ${L("صنف", "Item")}</button></div><div id="sBody">${skel(4)}</div>`;
+  $("#addSt").onclick = () => stockItemForm();
+  const [r, pr] = await Promise.all([api("stock.list"), S.prodRows ? Promise.resolve({ ok: true, rows: S.prodRows }) : api("products.list")]);
+  if (S.tab !== "stock") return;
+  if (!r.ok) { $("#sBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  if (pr.ok) S.prodRows = pr.rows;
+  S.stockRows = r.rows;
+  const rows = r.rows.filter((x) => x.active);
+  const val = rows.reduce((t, x) => t + (x.value || 0), 0), noCost = rows.filter((x) => x.unitCost == null && x.onHand).length;
+  $("#sBody").innerHTML = `<div class="kpis"><div class="kpi"><span>${L("الأصناف", "Items")}</span><b>${k0(rows.length)}</b></div><div class="kpi"><span>${L("قيمة المخزون", "Stock value")}</span><b>${sar(val)}</b>${noCost ? `<small class="hint">${L(`${noCost} صنف بدون سعر`, `${noCost} items without a price`)}</small>` : ""}</div></div>
+    <div class="list">${rows.map((x) => `<button class="row" data-st="${x.id}"><span class="who">${esc(x.name)}</span>
+      <span class="amt"><bdi class="num">${n2(x.onHand)}</bdi> ${esc(x.unit)}<small class="hint">${x.value != null ? sar(x.value) : L("بدون سعر", "No price")}</small></span>
+      <span class="sub">${x.unitCost != null ? `${sar(x.unitCost)} ${L("للوحدة", "each")}` : "&nbsp;"}${x.productId ? ` · ${esc(prodName(x.productId))}` : ""}</span></button>`).join("") || `<div class="empty">${L("ما فيه أصناف", "No items")}</div>`}</div>`;
+  $("#sBody").onclick = (e) => { const b = e.target.closest("[data-st]"); if (b) stockView(S.stockRows.find((x) => x.id === b.dataset.st)); };
+}
+const prodName = (id) => { const p = (S.prodRows || []).find((x) => x.id === id); return p ? (EN ? p.en || p.ar : p.ar) : ""; };
+async function stockView(x) {
+  if (!x) return;
+  const d = $("#dlg");
+  d.innerHTML = `<div class="dlg"><h3>${esc(x.name)}</h3><p class="hint">${L("الموجود", "On hand")}: <bdi class="num">${n2(x.onHand)}</bdi> ${esc(x.unit)}${x.unitCost != null ? ` · ${sar(x.unitCost)} ${L("للوحدة", "each")}` : ""}</p>${x.note ? `<p class="hint">${esc(x.note)}</p>` : ""}
+    <div class="chips" id="dir"><button type="button" class="chip" data-d="in" aria-pressed="true">${L("وارد", "In")}</button><button type="button" class="chip" data-d="out" aria-pressed="false">${L("صرف", "Out")}</button></div>
+    <div class="two" style="margin-top:8px"><label class="f"><span>${L("الكمية", "Quantity")}</span><input class="num" id="q" inputmode="decimal"></label><label class="f"><span>${L("التاريخ", "Date")}</span><input type="date" id="dt" max="${S.today}" value="${S.today}"></label></div>
+    <div class="two"><label class="f" id="ucF"><span>${L("سعر الوحدة", "Unit price")}</span><input class="num" id="uc" inputmode="decimal"></label><label class="f"><span>${L("المستند", "Document")}</span><input id="rf" maxlength="40"></label></div>
+    <label class="f"><span>${L("ملاحظة", "Note")}</span><input id="nt" maxlength="300"></label>
+    <p class="err" id="er"></p><div class="acts"><button class="btn" id="mv">${L("حفظ الحركة", "Save the move")}</button><button class="btn quiet" id="ed">${L("تعديل الصنف", "Edit the item")}</button><button class="btn quiet grow" id="cl">${L("إغلاق", "Close")}</button></div>
+    <h3 style="margin-top:16px">${L("الحركات", "Moves")}</h3><div class="list" id="mvs">${skel(2)}</div></div>`;
+  d.showModal();
+  let dir = "in";
+  $("#dir").onclick = (e) => { const b = e.target.closest("[data-d]"); if (!b) return; dir = b.dataset.d; $("#dir").querySelectorAll("[data-d]").forEach((c) => c.setAttribute("aria-pressed", c.dataset.d === dir)); $("#ucF").hidden = dir === "out"; };
+  $("#cl").onclick = () => d.close();
+  $("#ed").onclick = () => { d.close(); stockItemForm(x); };
+  $("#mv").onclick = async () => {
+    const r = await api("stock.move", { itemId: x.id, qty: digits($("#q").value), out: dir === "out", date: $("#dt").value, unitCost: digits($("#uc").value), ref: $("#rf").value, note: $("#nt").value });
+    if (!r.ok) { $("#er").textContent = r.error; return; }
+    d.close(); toast(L("انحفظ", "Saved")); viewStock();
+  };
+  const r = await api("stock.item", { id: x.id });
+  if (!$("#mvs")) return;
+  $("#mvs").innerHTML = r.ok ? r.moves.map((m) => `<div class="row" style="cursor:default"><span class="who"><bdi class="num">${m.qty > 0 ? "+" : "−"}${n2(Math.abs(m.qty))}</bdi> ${m.qty > 0 ? L("وارد", "In") : L("صرف", "Out")}${m.ref ? ` · <bdi class="num">${esc(m.ref)}</bdi>` : ""}</span>
+    <span class="amt">${m.unitCost != null ? sar(m.unitCost) : ""}<button type="button" class="btn quiet" data-mdel="${m.id}" aria-label="${L("حذف", "Delete")}" style="padding:2px 8px;margin-inline-start:6px">×</button></span><span class="sub">${dayLabel(m.date)}${m.note ? " · " + esc(m.note) : ""}</span></div>`).join("") || `<div class="empty">—</div>` : `<div class="empty">${esc(r.error)}</div>`;
+  $("#mvs").onclick = async (e) => { const b = e.target.closest("[data-mdel]"); if (!b || !confirm(L("تحذف هذي الحركة؟", "Delete this move?"))) return; const q = await api("stock.move.delete", { id: b.dataset.mdel }); if (!q.ok) return toast(q.error); d.close(); viewStock(); };
+}
+function stockItemForm(x = null) {
+  const d = $("#dlg");
+  const prods = (S.prodRows || []).filter((p) => p.kind !== "sub");
+  d.innerHTML = `<form class="dlg" id="sf"><h3>${x ? L("تعديل صنف", "Edit item") : L("صنف جديد", "New item")}</h3>
+    <label class="f"><span>${L("الاسم", "Name")}</span><input id="nm" maxlength="80" value="${esc(x?.name || "")}" required></label>
+    <div class="two"><label class="f"><span>${L("الوحدة", "Unit")}</span><input id="un" maxlength="20" value="${esc(x?.unit || "")}"></label><label class="f"><span>${L("سعر الوحدة", "Unit price")}</span><input class="num" id="uc" inputmode="decimal" value="${x?.unitCost ?? ""}"></label></div>
+    <label class="f"><span>${L("المنتج في المنصة", "Platform product")}</span><select id="pd"><option value="">—</option>${prods.map((p) => `<option value="${p.id}" ${x?.productId === p.id ? "selected" : ""}>${esc(EN ? p.en || p.ar : p.ar)}</option>`).join("")}</select></label>
+    <label class="f"><span>${L("ملاحظة", "Note")}</span><input id="nt" maxlength="300" value="${esc(x?.note || "")}"></label>
+    ${x ? `<label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="ac" ${x.active ? "" : "checked"}> ${L("مخفي", "Hidden")}</label>` : ""}
+    <p class="err" id="er"></p><div class="acts"><button class="btn">${L("حفظ", "Save")}</button><button type="button" class="btn quiet" id="cx">${L("إلغاء", "Cancel")}</button></div></form>`;
+  d.showModal();
+  $("#cx").onclick = () => d.close();
+  $("#sf").onsubmit = async (e) => {
+    e.preventDefault();
+    const r = await api("stock.item.save", { id: x?.id, name: $("#nm").value, unit: $("#un").value, unitCost: digits($("#uc").value), productId: $("#pd").value, note: $("#nt").value, active: $("#ac") ? !$("#ac").checked : true });
+    if (!r.ok) { $("#er").textContent = r.error; return; }
+    d.close(); toast(L("انحفظ", "Saved")); viewStock();
   };
 }
 
