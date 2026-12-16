@@ -1692,8 +1692,12 @@ function editFaq(q) {
 
 // ---------- team ----------
 function viewTeam() {
+  // the sign-in page shows only to an email holding "admin" (the server refuses everyone else as well)
+  if (!S.me) { S.me = { spaces: [] }; api("auth.me").then((r) => { if (r.ok) { S.me = r; if (S.tab === "team") viewTeam(); } }); }
+  const admin = (S.me.spaces || []).includes("admin");
+  if (S.teamSeg === "login" && !admin) S.teamSeg = "teams";
   const seg = S.teamSeg || "teams";
-  const SEGS = [["teams", L("الفرق", "Teams")], ["mgrs", L("المدراء", "Managers")], ["res", L("الجهات والأفراد", "Parties and people")], ["login", L("🔐 الدخول", "🔐 Sign-in")]];
+  const SEGS = [["teams", L("الفرق", "Teams")], ["mgrs", L("المدراء", "Managers")], ["res", L("الجهات والأفراد", "Parties and people")], ...(admin ? [["login", L("🔐 الدخول", "🔐 Sign-in")]] : [])];
   const add = { teams: `<button class="btn" id="addTeam">${L(`فريق جديد`, `New team`)}</button>`, mgrs: `<button class="btn" id="addMgr">${L(`إضافة مدير`, `Add manager`)}</button>`, login: "", res: `<button class="btn ghost" id="addWorker">${L(`إضافة فرد`, `Add person`)}</button><button class="btn" id="addParty">${L(`إضافة جهة`, `Add party`)}</button>` }[seg];
   $("#view").innerHTML = `<div class="bar"><h2>${L(`الفريق`, `Team`)}</h2><div class="chips">${SEGS.map(([k, t]) => `<button class="chip" data-seg="${k}" aria-pressed="${seg === k}">${t}</button>`).join("")}</div>${add}</div><div id="teamBody"></div>`;
   $("#view").onclick = (e) => {
@@ -1751,7 +1755,7 @@ async function teamLogin() {
       ${x.log.length ? `<div class="scroll"><table><tbody>${x.log.map((l) => `<tr><td>${esc(l.name || l.email)}<div class="hint num">${esc(l.email)}</div></td><td>${esc(deviceOf(l.ua))}</td><td>${esc(when(l.at))}</td></tr>`).join("")}</tbody></table></div>` : `<div class="meta">${L(`ما فيه دخول مسجل بعد.`, `No sign-ins yet.`)}</div>`}</div>`;
 }
 // the workspaces an email can open: operations (this platform) and finance (/fin)
-const SPACE_LABEL = { core: () => L("العمليات", "Operations"), fin: () => L("المالية", "Finance") };
+const SPACE_LABEL = { core: () => L("العمليات", "Operations"), fin: () => L("المالية", "Finance"), admin: () => L("إدارة الدخول", "Sign-in admin") };
 async function loginSave(emails, change = {}) {
   const spaces = {};
   for (const m of emails) spaces[m] = change[m] || S.login.spaces?.[m] || ["core"];
