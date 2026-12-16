@@ -86,6 +86,7 @@ button.row:hover{background:var(--mist)}
 .delta.up{background:var(--leaf);color:var(--accent)} .delta.down{background:var(--danger-soft);color:var(--danger)} .delta.same{background:var(--off);color:var(--muted)}
 .gbar{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--off)}
 .gbar i{display:block;height:100%}
+.avgc{margin-bottom:12px;border-color:var(--gold)}.avgc .mh{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .mstats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;border-top:1px solid var(--line);padding-top:10px}
 .mstats b{display:block;font-size:16px;font-weight:600}
 .mstats span{font-size:12.5px;color:var(--muted)}
@@ -317,7 +318,10 @@ async function viewMonths() {
   S.monthsCache = r;
   const cur = S.today.slice(0, 7);
   const bal = S.balances.filter((b) => b.given || b.spent);
-  $("#mBody").innerHTML = (r.months.length ? `<div class="mgrid">${r.months.map((x, i) => {
+  const tv = r.months.reduce((t, x) => t + (x.visits || 0), 0), ts = r.months.reduce((t, x) => t + (x.spent || 0), 0);
+  const avg = r.months.length ? `<div class="card avgc"><div class="mh"><b>${L("المتوسط", "Average")}</b><span class="pill">${L(`${r.months.length} أشهر`, `${r.months.length} months`)}</span></div>
+    <div class="mstats"><div><b>${k0(tv)}</b><span>${L("الزيارات", "Visits")}</span></div><div><b>${k0(ts)}</b><span>${L("المصروفات", "Expenses")}</span></div><div><b>${tv ? k0(ts / tv) : "—"}</b><span>${L("لكل زيارة", "Per visit")}</span></div></div></div>` : "";
+  $("#mBody").innerHTML = avg + (r.months.length ? `<div class="mgrid">${r.months.map((x, i) => {
     const net = x.income - x.spent, prev = r.months[i + 1];
     let delta = "";
     if (x.month !== cur && prev && prev.month === addDays(x.month + "-01", -1).slice(0, 7)) {
