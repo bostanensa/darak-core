@@ -86,7 +86,9 @@ button.row:hover{background:var(--mist)}
 .delta.up{background:var(--leaf);color:var(--accent)} .delta.down{background:var(--danger-soft);color:var(--danger)} .delta.same{background:var(--off);color:var(--muted)}
 .gbar{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--off)}
 .gbar i{display:block;height:100%}
-.avgc{margin-bottom:12px;border-color:var(--gold)}.avgc .mh{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.chip .x{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0 2px;margin-inline-start:4px;opacity:.75}
+.sw{display:inline-block;width:9px;height:9px;border-radius:3px;margin-inline-end:6px;vertical-align:middle}
+.avgc{margin-bottom:12px;border-color:var(--gold);display:block;width:100%;text-align:start;font:inherit;color:inherit;cursor:pointer}.avgc .mh{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .mstats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;border-top:1px solid var(--line);padding-top:10px}
 .mstats b{display:block;font-size:16px;font-weight:600}
 .mstats span{font-size:12.5px;color:var(--muted)}
@@ -235,7 +237,7 @@ function shell() {
   $("#fab").onclick = () => expForm();
   draw();
 }
-function draw() { ({ months: () => (S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, prod: viewProd, set: viewSet })[S.tab](); }
+function draw() { ({ months: () => (S.month === "garden" ? viewGarden() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, prod: viewProd, set: viewSet })[S.tab](); }
 // ---------- products: the selling price (from the platform), Darak's cost and the difference ----------
 async function viewProd() {
   const m = $("#main");
@@ -319,16 +321,17 @@ async function viewMonths() {
   S.month = "";
   const m = $("#main");
   m.innerHTML = `<div class="bar"><h2>${L("الشهور", "Months")}</h2></div><div id="mBody">${skel(3)}</div>`;
-  m.onclick = (e) => { const c = e.target.closest("[data-month]"); if (c) viewMonth(c.dataset.month); };
+  m.onclick = (e) => { if (e.target.closest("[data-gavg]")) return viewGarden(); const c = e.target.closest("[data-month]"); if (c) viewMonth(c.dataset.month); };
   const r = S.monthsCache || (await api("months"));
   if (S.tab !== "months" || S.month) return;
   if (!r.ok) { $("#mBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   S.monthsCache = r;
   const cur = S.today.slice(0, 7);
   const bal = S.balances.filter((b) => b.given || b.spent);
-  const gg = (x) => x.byGroup?.garden || {}, tv = r.months.reduce((t, x) => t + (gg(x).visits || 0), 0), ts = r.months.reduce((t, x) => t + (gg(x).spent || 0), 0);
-  const avg = r.months.length ? `<div class="card avgc"><div class="mh"><b>${L("متوسط الحديقة", "Garden average")}</b><span class="pill">${L(`${r.months.length} أشهر`, `${r.months.length} months`)}</span></div>
-    <div class="mstats"><div><b>${k0(tv)}</b><span>${L("الزيارات", "Visits")}</span></div><div><b>${k0(ts)}</b><span>${L("المصروفات", "Expenses")}</span></div><div><b>${tv ? k0(ts / tv) : "—"}</b><span>${L("لكل زيارة", "Per visit")}</span></div></div></div>` : "";
+  const gc = S.cats.filter((c) => c.gardenAvg).map((c) => c.id);
+  const tv = r.months.reduce((t, x) => t + (x.byGroup?.garden?.visits || 0), 0), ts = r.months.reduce((t, x) => t + gc.reduce((u, k) => u + (x.expCat?.[k] || 0), 0), 0);
+  const avg = r.months.length ? `<button class="card avgc" data-gavg><div class="mh"><b>${L("متوسط الحديقة", "Garden average")}</b><span class="pill">${L(`${r.months.length} أشهر`, `${r.months.length} months`)}</span></div>
+    <div class="mstats"><div><b>${k0(tv)}</b><span>${L("الزيارات", "Visits")}</span></div><div><b>${k0(ts)}</b><span>${L("المصروفات", "Expenses")}</span></div><div><b>${tv ? k0(ts / tv) : "—"}</b><span>${L("لكل زيارة", "Per visit")}</span></div></div></button>` : "";
   $("#mBody").innerHTML = avg + (r.months.length ? `<div class="mgrid">${r.months.map((x, i) => {
     const net = x.income - x.spent, prev = r.months[i + 1];
     let delta = "";
@@ -344,6 +347,39 @@ async function viewMonths() {
     </button>`;
   }).join("")}</div>` : `<div class="list"><div class="empty">${L("لا توجد سجلات", "No records")}</div></div>`)
   + (bal.length ? `<div class="card" style="margin-top:14px"><h3>${L("العهد الحالية", "Custody now")}</h3>${bal.map((b) => `<div class="hrow"><div class="nm">${esc(teamName(b.teamId))}</div><div></div><div class="val">${sar(b.left)}</div></div>`).join("")}</div>` : "");
+}
+// the garden average: the expense categories counted, and month by month the visits, the totals and the documents behind them
+async function viewGarden() {
+  S.month = "garden";
+  const m = $("#main");
+  m.onclick = null;
+  m.innerHTML = `<div class="bar"><button class="btn quiet" id="back">${L("→ الشهور", "← Months")}</button><h2>${L("متوسط الحديقة", "Garden average")}</h2></div><div id="gBody">${skel(4)}</div>`;
+  $("#back").onclick = () => { S.month = ""; viewMonths(); };
+  const r = await api("garden.avg");
+  if (S.tab !== "months" || S.month !== "garden") return;
+  if (!r.ok) { $("#gBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  const tv = r.months.reduce((t, x) => t + x.visits, 0), ts = r.months.reduce((t, x) => t + x.spent, 0);
+  const tot = {};
+  r.months.forEach((x) => Object.entries(x.cats).forEach(([k, v]) => (tot[k] = (tot[k] || 0) + v)));
+  const others = S.cats.filter((c) => c.kind === "expense" && c.active && !r.cats.includes(c.id));
+  const catRows = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="hrow"><div class="nm"><i class="sw" style="background:${catColor(k)}"></i>${esc(catName(k))}</div><div></div><div class="val">${sar(v)}</div></div>`).join("");
+  $("#gBody").innerHTML = `<div class="card avgc" style="cursor:default"><div class="mstats" style="border:0;padding-top:0"><div><b>${k0(tv)}</b><span>${L("زيارات منفذة", "Visits done")}</span></div><div><b>${k0(ts)}</b><span>${L("المصروف", "Spent")}</span></div><div><b>${tv ? k0(ts / tv) : "—"}</b><span>${L("لكل زيارة", "Per visit")}</span></div></div>
+      <p class="hint" style="text-align:center;margin:10px 0 0"><bdi class="num">${Math.round(ts).toLocaleString("en-US")}</bdi> ÷ <bdi class="num">${tv}</bdi> = <bdi class="num">${tv ? Math.round(ts / tv).toLocaleString("en-US") : "—"}</bdi> ${L("ر.س", "SAR")}</p></div>
+    <div class="card"><h3>${L("البنود المحسوبة", "Categories counted")}</h3>
+      <div class="chips">${r.cats.map((k) => `<span class="chip" aria-pressed="true">${esc(catName(k))} <button type="button" class="x" data-goff="${k}" aria-label="${L("إزالة", "Remove")}">×</button></span>`).join("") || `<span class="hint">—</span>`}</div>
+      ${others.length ? `<label class="f" style="margin-top:10px"><span>${L("إضافة بند", "Add a category")}</span><select id="gAdd"><option value="">—</option>${others.map((c) => `<option value="${c.id}">${esc(catName(c.id))}</option>`).join("")}</select></label>` : ""}
+      <div style="margin-top:8px">${catRows(tot)}</div></div>
+    ${r.months.map((x) => `<details class="card"><summary><b>${esc(monthName(x.month))}</b> <span class="hint">· ${x.visits} ${L("زيارة", "visits")} · ${sar(x.spent)} · ${L("لكل زيارة", "per visit")} ${x.visits ? sar(Math.round(x.spent / x.visits)) : "—"}</span></summary>
+      <div style="margin-top:8px">${catRows(x.cats)}</div>
+      <div class="list" style="margin-top:10px">${x.docs.map((d) => `<button class="row" data-gexp="${d.id}"><span class="who">${esc(catName(d.categoryId))}</span><span class="amt">${sar(d.amount)}<small class="hint"><bdi class="num">${esc(d.ref)}</bdi></small></span><span class="sub">${dayLabel(d.date)}${d.note ? " · " + esc(d.note) : ""}</span></button>`).join("") || `<div class="empty">—</div>`}</div></details>`).join("")}`;
+  const setCat = async (id, on) => { const q = await api("cats.garden", { id, on }); if (!q.ok) return toast(q.error); S.cats = q.cats; S.monthsCache = null; viewGarden(); };
+  $("#gBody").onclick = async (e) => {
+    const off = e.target.closest("[data-goff]");
+    if (off) return setCat(off.dataset.goff, false);
+    const b = e.target.closest("[data-gexp]");
+    if (b) { const q = await api("exp.list", { from: "2000-01-01", to: S.today }); const x = q.ok && q.rows.find((y) => y.id === b.dataset.gexp); if (x) expView(x); }
+  };
+  if ($("#gAdd")) $("#gAdd").onchange = (e) => e.target.value && setCat(e.target.value, true);
 }
 async function viewMonth(mo) {
   S.month = mo;
