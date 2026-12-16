@@ -1704,7 +1704,13 @@ function viewTeam() {
     if (e.target.id === "addParty") return editParty({ kind: "freelancer", active: true });
     const rm = e.target.closest("[data-rmmail]");
     if (rm) return loginSave(S.login.emails.filter((x) => x !== rm.dataset.rmmail));
-    if (e.target.id === "addMail") { const v = String($("#newMail").value || "").trim().toLowerCase(); if (v) return loginSave([...S.login.emails, v]); return; }
+    if (e.target.id === "addMail") { const v = String($("#newMail").value || "").trim().toLowerCase(); if (v) return loginSave([...S.login.emails, v], { [v]: ["core"] }); return; }
+    const sp = e.target.closest("[data-sp]");
+    if (sp) {
+      const [mail, space] = [sp.dataset.mail, sp.dataset.sp];
+      const cur = S.login.spaces?.[mail] || ["core"];
+      return loginSave(S.login.emails, { [mail]: cur.includes(space) ? cur.filter((x) => x !== space) : [...cur, space] });
+    }
     if (k) return editParty(resParty(k.dataset.party));
     if (e.target.id === "addWorker") return editWorker({ active: true });
     if (w) return editWorker(resWorker(w.dataset.worker));
@@ -1736,16 +1742,23 @@ async function teamLogin() {
   const x = S.login;
   const when = (iso) => { const t = new Date(Date.parse(iso) + 3 * 3600000).toISOString(); return `${dayLabel(t.slice(0, 10))} · ${time12(t.slice(11, 16))}`; };
   body.innerHTML = `<div class="card"><h3>${L(`الإيميلات المسموح لها بالدخول`, `Emails allowed to sign in`)}</h3>
-      <div class="scroll"><table><tbody>${x.emails.map((m) => `<tr><td class="num">${esc(m)}</td><td><button class="btn quiet" data-rmmail="${esc(m)}">${L(`إزالة`, `Remove`)}</button></td></tr>`).join("")}</tbody></table></div>
+      ${x.emails.map((m) => `<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="num" style="font-weight:500;overflow-wrap:anywhere">${esc(m)}</div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px"><div class="chips">${(x.all || ["core"]).map((k) => `<button class="chip" data-mail="${esc(m)}" data-sp="${k}" aria-pressed="${(x.spaces?.[m] || ["core"]).includes(k)}">${SPACE_LABEL[k] ? SPACE_LABEL[k]() : esc(k)}</button>`).join("")}</div>
+        <button class="btn quiet" style="margin-inline-start:auto" data-rmmail="${esc(m)}">${L(`إزالة`, `Remove`)}</button></div></div>`).join("")}
       <div class="acts"><input id="newMail" type="email" dir="ltr" placeholder="name@gmail.com" style="flex:1;min-width:0"><button class="btn" id="addMail">${L(`إضافة`, `Add`)}</button></div>
       <div class="acts"><a class="btn ghost" href="#login" onclick="setTimeout(() => location.reload(), 0)">${L(`جرّب الدخول بحساب Google`, `Try signing in with Google`)}</a></div></div>
     <div class="card"><h3>${L(`آخر عمليات الدخول`, `Recent sign-ins`)}</h3>
       ${x.log.length ? `<div class="scroll"><table><tbody>${x.log.map((l) => `<tr><td>${esc(l.name || l.email)}<div class="hint num">${esc(l.email)}</div></td><td>${esc(deviceOf(l.ua))}</td><td>${esc(when(l.at))}</td></tr>`).join("")}</tbody></table></div>` : `<div class="meta">${L(`ما فيه دخول مسجل بعد.`, `No sign-ins yet.`)}</div>`}</div>`;
 }
-async function loginSave(emails) {
-  const r = await api("auth.save", { emails });
+// the workspaces an email can open: operations (this platform) and finance (/fin)
+const SPACE_LABEL = { core: () => L("العمليات", "Operations"), fin: () => L("المالية", "Finance") };
+async function loginSave(emails, change = {}) {
+  const spaces = {};
+  for (const m of emails) spaces[m] = change[m] || S.login.spaces?.[m] || ["core"];
+  const r = await api("auth.save", { emails, spaces });
   if (!r.ok) return toast(r.error || L("تعذر الحفظ", "Unable to save"));
   S.login.emails = r.emails;
+  S.login.spaces = r.spaces;
   toast(L("تم الحفظ", "Saved"));
   teamLogin();
 }

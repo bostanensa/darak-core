@@ -172,7 +172,7 @@ function toast(t) { const el = $("#toast"); el.innerHTML = `<div>${esc(t)}</div>
 
 // ---------- sign-in: the platform's Google sign-in; fin itself checks the email is on its own list ----------
 function gate(expired) {
-  try { if (expired) localStorage.removeItem("darak_ops_t"); } catch {}
+  // the stored session is shared with operations: it is left in place, so a refusal here does not sign anyone out of operations
   token = "";
   $("#app").innerHTML = `<div class="gate"><b>${L("دارك", "Darak")}</b><span>${L("المالية", "Finance")}</span>
     <p>${expired ? L("سجّل دخولك بحساب مسموح له بالمالية.", "Please sign in with an account allowed to use Finance.") : L("مساحة المالية", "Finance workspace")}</p>
@@ -182,7 +182,7 @@ function gate(expired) {
       client_id: GOOGLE_CLIENT,
       callback: async (res) => {
         $("#gsiMsg").textContent = L("جاري التحقق…", "Checking…");
-        const r = await call(AUTH, "auth.google", { credential: res.credential });
+        const r = await call(AUTH, "auth.google", { credential: res.credential, space: "fin" });
         if (!r.ok) { $("#gsiMsg").textContent = r.error || L("تعذر الدخول", "Unable to sign in"); return; }
         try { localStorage.setItem("darak_ops_t", r.token); } catch {}
         location.reload();
