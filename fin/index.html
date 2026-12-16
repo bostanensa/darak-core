@@ -207,6 +207,7 @@ function gate(expired) {
 // ---------- helpers ----------
 const S = { cats: [], items: [], teams: [], sections: [], brands: [], balances: [], tab: "months", month: "", expMo: "", incMo: "", today: "" };
 const digits = (v) => String(v ?? "").replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/٫/g, ".").replace(/[,،\s]/g, "");
+const dark = () => document.documentElement.dataset.theme === "dark";
 const n2 = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const sar = (n) => `<bdi class="num">${n2(n)}</bdi> ${L("ر.س", "SAR")}`;
 const catOf = (id) => S.cats.find((c) => c.id === id);
@@ -229,9 +230,16 @@ let pendingCount = 0;
 function shell() {
   const tabs = [["months", L("الشهور", "Months")], ["exp", L("المصروفات", "Expenses")], ["cust", L("العهد", "Custody")], ["inc", L("الدخل", "Income")], ["prod", L("المنتجات", "Products")], ["stock", L("المخزون", "Stock")], ["set", L("الإعدادات", "Settings")]];
   $("#app").innerHTML = `<header class="top"><div class="brand"><b>${L("دارك", "Darak")}</b><span>${L("المالية", "Finance")}</span>
-    <div class="tools"><a href="/">${L("العمليات", "Operations")}</a><button id="lang">${EN ? "عربي" : "English"}</button></div></div>
+    <div class="tools"><a href="/">${L("العمليات", "Operations")}</a><button id="thm" aria-label="${dark() ? L("الوضع الفاتح", "Light mode") : L("الوضع الليلي", "Dark mode")}" title="${dark() ? L("الوضع الفاتح", "Light mode") : L("الوضع الليلي", "Dark mode")}">${dark() ? "☀️" : "🌙"}</button><button id="lang">${EN ? "عربي" : "English"}</button></div></div>
     <nav class="tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${t}${k === "exp" && pendingCount ? `<span class="dot num">${pendingCount}</span>` : ""}</button>`).join("")}</nav></header>
     <main id="main"></main><button class="fab" id="fab">+ ${L("مصروف", "Expense")}</button>`;
+  // night mode, shared with the operations platform
+  $("#thm").onclick = () => {
+    const dk = !dark();
+    if (dk) document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme;
+    try { localStorage.setItem("darak_ops_theme", dk ? "dark" : "light"); } catch {}
+    const b = $("#thm"); b.textContent = dk ? "☀️" : "🌙"; b.title = b.ariaLabel = dk ? L("الوضع الفاتح", "Light mode") : L("الوضع الليلي", "Dark mode");
+  };
   $("#lang").onclick = () => { try { localStorage.setItem("darak_ops_lang", EN ? "ar" : "en"); } catch {} location.reload(); };
   $(".tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { if (S.tab === b.dataset.tab) S.month = S.expMo = S.incMo = ""; S.tab = b.dataset.tab; shell(); } };
   $("#fab").onclick = () => expForm();
