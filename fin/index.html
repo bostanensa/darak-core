@@ -203,7 +203,7 @@ function gate(expired) {
 }
 
 // ---------- helpers ----------
-const S = { cats: [], items: [], teams: [], sections: [], brands: [], balances: [], tab: "months", month: "", period: "month", from: "", to: "", today: "" };
+const S = { cats: [], items: [], teams: [], sections: [], brands: [], balances: [], tab: "months", month: "", expMo: "", incMo: "", today: "" };
 const digits = (v) => String(v ?? "").replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/٫/g, ".").replace(/[,،\s]/g, "");
 const n2 = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const sar = (n) => `<bdi class="num">${n2(n)}</bdi> ${L("ر.س", "SAR")}`;
@@ -220,17 +220,6 @@ function dayLabel(d) {
   return `${pre}${DAYS[new Date(d + "T12:00:00Z").getUTCDay()]} ${d.slice(8)}/${d.slice(5, 7)}`;
 }
 function addDays(d, k) { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + k); return x.toISOString().slice(0, 10); }
-function periodRange(p) {
-  const t = S.today;
-  if (p === "week") { const dow = new Date(t + "T12:00:00Z").getUTCDay(); return { from: addDays(t, -dow), to: t }; }
-  if (p === "last") { const first = t.slice(0, 8) + "01"; const end = addDays(first, -1); return { from: end.slice(0, 8) + "01", to: end }; }
-  if (p === "year") return { from: t.slice(0, 4) + "-01-01", to: t };
-  if (p === "custom") return { from: S.from || t.slice(0, 8) + "01", to: S.to || t };
-  return { from: t.slice(0, 8) + "01", to: t };
-}
-const periodChips = () => `<div class="chips">${[["week", L("هذا الأسبوع", "This week")], ["month", L("هذا الشهر", "This month")], ["last", L("الشهر الماضي", "Last month")], ["year", L("هذه السنة", "This year")], ["custom", L("فترة", "Dates")]]
-  .map(([k, t]) => `<button class="chip" data-period="${k}" aria-pressed="${S.period === k}">${t}</button>`).join("")}</div>
-  ${S.period === "custom" ? `<div class="two" style="margin-top:8px"><label class="f"><span>${L("من", "From")}</span><input type="date" id="pFrom" value="${periodRange("custom").from}"></label><label class="f"><span>${L("إلى", "To")}</span><input type="date" id="pTo" value="${periodRange("custom").to}"></label></div>` : ""}`;
 const skel = (n = 3) => Array.from({ length: n }, () => `<div class="skel"></div>`).join("");
 
 // ---------- shell ----------
@@ -242,7 +231,7 @@ function shell() {
     <nav class="tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${t}${k === "exp" && pendingCount ? `<span class="dot num">${pendingCount}</span>` : ""}</button>`).join("")}</nav></header>
     <main id="main"></main><button class="fab" id="fab">+ ${L("مصروف", "Expense")}</button>`;
   $("#lang").onclick = () => { try { localStorage.setItem("darak_ops_lang", EN ? "ar" : "en"); } catch {} location.reload(); };
-  $(".tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { if (S.tab === b.dataset.tab) S.month = ""; S.tab = b.dataset.tab; shell(); } };
+  $(".tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { if (S.tab === b.dataset.tab) S.month = S.expMo = S.incMo = ""; S.tab = b.dataset.tab; shell(); } };
   $("#fab").onclick = () => expForm();
   draw();
 }
@@ -281,11 +270,6 @@ function prodForm(p) {
     d.close(); toast(L("انحفظ", "Saved")); viewProd();
   };
 }
-function bindPeriod(redraw) {
-  $("#main").querySelectorAll("[data-period]").forEach((b) => (b.onclick = () => { S.period = b.dataset.period; redraw(); }));
-  const f = $("#pFrom"), t = $("#pTo");
-  if (f) f.onchange = t.onchange = () => { S.from = f.value; S.to = t.value; redraw(); };
-}
 
 // ---------- months: a card per month, and the month's own page (laid out like the service log) ----------
 const MONTHS = EN ? ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
@@ -306,6 +290,30 @@ const pct = (a, b) => (b ? `<bdi class="num">${Math.round((a / b) * 100)}%</bdi>
 const k0 = (n) => `<bdi class="num">${Math.round(n || 0).toLocaleString("en-US")}</bdi>`;
 function catStrip(obj, total) {
   return `<div class="gbar">${Object.entries(obj).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<i style="width:${(v / (total || 1)) * 100}%;background:${catColor(k)}" title="${esc(catName(k))}"></i>`).join("")}</div>`;
+}
+// expenses and income tabs open on month cards; a card opens that month's list
+async function moCards(kind) {
+  const r = await api("months");
+  if (!r.ok) return `<div class="empty">${esc(r.error)}</div>`;
+  S.monthsCache = r;
+  const val = (x) => (kind === "exp" ? x.spent : x.income);
+  const rows = r.months.filter((x) => (kind === "exp" ? x.nExp || x.pending : x.nInc || x.refunds));
+  if (!rows.length) return `<div class="empty">${L("لا توجد سجلات", "No records")}</div>`;
+  const cur = S.today.slice(0, 7);
+  return `<div class="mgrid">${rows.map((x) => {
+    const prev = r.months.find((y) => y.month === addDays(x.month + "-01", -1).slice(0, 7));
+    let delta = "";
+    if (x.month !== cur && prev && val(prev)) { const d = Math.round(((val(x) - val(prev)) / val(prev)) * 100); delta = `<span class="delta ${kind === "exp" ? (d > 0 ? "down" : d < 0 ? "up" : "same") : d > 0 ? "up" : d < 0 ? "down" : "same"}">${d > 0 ? "↑" : d < 0 ? "↓" : "="} <bdi class="num">${Math.abs(d)}%</bdi></span>`; }
+    const cats = kind === "exp" ? x.expCat : x.incCat, top = Object.entries(cats || {}).sort((a, b) => b[1] - a[1])[0];
+    const n = kind === "exp" ? x.nExp : x.nInc;
+    return `<button class="mcard" data-mo="${x.month}">
+      <div class="mh"><b>${esc(monthName(x.month))}</b>${x.month === cur ? `<span class="pill gold">${L("الشهر الحالي", "This month")}</span>` : ""}${kind === "exp" && x.pending ? `<span class="pill wait">${L("ينتظر اعتمادك", "Awaiting approval")}</span>` : ""}</div>
+      <div class="mbig"><b>${k0(val(x))}</b><span>${L("ر.س", "SAR")}</span>${delta}</div>
+      ${catStrip(cats || {}, val(x))}
+      <div class="mstats" style="grid-template-columns:repeat(2,1fr)"><div><b>${k0(n)}</b><span>${kind === "exp" ? L("مستند", "Documents") : L("طلب", "Orders")}</span></div>
+      ${kind === "exp" ? `<div><b style="font-size:14px">${top ? esc(top[0] === "-" ? L("بدون تصنيف", "Uncategorised") : catName(top[0])) : "—"}</b><span>${L("أكبر بند", "Largest category")}</span></div>` : `<div><b>${n ? k0(x.income / n) : "—"}</b><span>${L("متوسط الطلب", "Average order")}</span></div>`}</div>
+    </button>`;
+  }).join("")}</div>`;
 }
 async function viewMonths() {
   S.month = "";
@@ -408,13 +416,20 @@ async function viewExp() {
   const m = $("#main");
   m.innerHTML = `<div class="bar"><h2>${L("المصروفات", "Expenses")}</h2>
     <div class="chips"><button class="chip" data-f="all" aria-pressed="${expFilter === "all"}">${L("الكل", "All")}</button><button class="chip" data-f="pending" aria-pressed="${expFilter === "pending"}">${L("بانتظار اعتمادك", "Awaiting approval")}</button></div></div>
-    ${expFilter === "all" ? periodChips() : ""}<div id="expBody" style="margin-top:14px">${skel(5)}</div>`;
-  m.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { expFilter = b.dataset.f; viewExp(); }));
-  bindPeriod(viewExp);
-  const r = await api("exp.list", expFilter === "pending" ? { status: "pending" } : periodRange(S.period));
+    ${expFilter === "all" && S.expMo ? `<div class="bar" style="margin-top:10px"><button class="btn quiet" id="moBack">${L("→ الشهور", "← Months")}</button><h3 style="margin:0">${esc(monthName(S.expMo))}</h3></div>` : ""}<div id="expBody" style="margin-top:14px">${skel(5)}</div>`;
+  m.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { expFilter = b.dataset.f; S.expMo = ""; viewExp(); }));
+  if ($("#moBack")) $("#moBack").onclick = () => { S.expMo = ""; viewExp(); };
+  if (expFilter === "all" && !S.expMo) {
+    const h = await moCards("exp");
+    if (S.tab !== "exp" || S.expMo || expFilter !== "all") return;
+    $("#expBody").innerHTML = h;
+    $("#expBody").onclick = (e) => { const c = e.target.closest("[data-mo]"); if (c) { S.expMo = c.dataset.mo; viewExp(); } };
+    return;
+  }
+  const r = await api("exp.list", expFilter === "pending" ? { status: "pending" } : { from: S.expMo + "-01", to: monthEnd(S.expMo) });
   if (!r.ok) { $("#expBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   S.expRows = r.rows;
-  if (!r.rows.length) { $("#expBody").innerHTML = `<div class="empty">${expFilter === "pending" ? L("ما فيه مصروفات تنتظر اعتمادك", "Nothing awaiting your approval") : L("ما فيه مصروفات في هذه الفترة", "No expenses in this period")}</div>`; return; }
+  if (!r.rows.length) { $("#expBody").innerHTML = `<div class="empty">${expFilter === "pending" ? L("ما فيه مصروفات تنتظر اعتمادك", "Nothing awaiting your approval") : L("ما فيه مصروفات في هذا الشهر", "No expenses this month")}</div>`; return; }
   const byDay = {};
   for (const x of r.rows) (byDay[x.date] ??= []).push(x);
   $("#expBody").innerHTML = Object.entries(byDay).map(([d, rows]) => { const tot = rows.filter((x) => x.status === "approved").reduce((s, x) => s + x.amount, 0); return `<div class="day"><span>${dayLabel(d)}</span><span>${tot ? sar(tot) : ""}</span></div>
@@ -590,13 +605,21 @@ function incOpen(id) {
 // ---------- income ----------
 async function viewInc() {
   const m = $("#main");
-  m.innerHTML = `<div class="bar"><h2>${L("الدخل", "Income")}</h2><button class="btn ghost" id="addInc">+ ${L("دخل", "Income")}</button></div>${periodChips()}<div id="iBody" style="margin-top:14px">${skel(4)}</div>`;
+  m.innerHTML = `<div class="bar"><h2>${L("الدخل", "Income")}</h2><button class="btn ghost" id="addInc">+ ${L("دخل", "Income")}</button></div>
+    ${S.incMo ? `<div class="bar"><button class="btn quiet" id="moBack">${L("→ الشهور", "← Months")}</button><h3 style="margin:0">${esc(monthName(S.incMo))}</h3></div>` : ""}<div id="iBody" style="margin-top:14px">${skel(4)}</div>`;
   $("#addInc").onclick = () => incForm();
-  bindPeriod(viewInc);
-  const r = await api("inc.list", periodRange(S.period));
+  if ($("#moBack")) $("#moBack").onclick = () => { S.incMo = ""; viewInc(); };
+  if (!S.incMo) {
+    const h = await moCards("inc");
+    if (S.tab !== "inc" || S.incMo) return;
+    $("#iBody").innerHTML = h;
+    $("#iBody").onclick = (e) => { const c = e.target.closest("[data-mo]"); if (c) { S.incMo = c.dataset.mo; viewInc(); } };
+    return;
+  }
+  const r = await api("inc.list", { from: S.incMo + "-01", to: monthEnd(S.incMo) });
   if (!r.ok) { $("#iBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   S.incRows = r.rows;
-  if (!r.rows.length) { $("#iBody").innerHTML = `<div class="empty">${L("ما فيه دخل في هذه الفترة", "No income in this period")}</div>`; return; }
+  if (!r.rows.length) { $("#iBody").innerHTML = `<div class="empty">${L("ما فيه دخل في هذا الشهر", "No income this month")}</div>`; return; }
   const byDay = {};
   for (const x of r.rows) (byDay[x.date] ??= []).push(x);
   $("#iBody").innerHTML = Object.entries(byDay).map(([d, rows]) => `<div class="day"><span>${dayLabel(d)}</span><span>${sar(rows.filter((x) => x.status === "paid").reduce((s, x) => s + x.amount, 0))}</span></div>
