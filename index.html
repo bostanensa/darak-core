@@ -974,11 +974,13 @@ function viewVisit(x) {
         const send = $("#rSend", d);
         if (send) send.onclick = async () => {
           if (!confirm(L(`إرسال التقرير لعميل الطلب #${x.no}؟`, `Send the report to the customer of order #${x.no}?`))) return;
+          // the report is built and sent in the background (it can take half a minute); the page stays free meanwhile
           send.disabled = true;
+          toast(L(`جاري تجهيز تقرير #${x.no} وإرساله…`, `Preparing and sending report #${x.no}…`));
           const res = await api("report.send", { id: x.id });
           send.disabled = false;
           api("report.log", { visitId: x.id }).then((g) => g.ok && d.open && steps(g.log));
-          if (res.ok) { toast(L("أُرسل التقرير للعميل", "Report sent to the customer")); return; }
+          if (res.ok) { toast(L(`أُرسل تقرير #${x.no} للعميل ✅`, `Report #${x.no} sent to the customer ✅`)); return; }
           if (res.url && confirm(`${res.error}\n\n${L("تفتح التقرير عشان تنزّله؟", "Open the report to download it?")}`)) window.open(res.url, "_blank");
           else if (!res.url) alert(res.error || L("تعذر الإرسال", "Unable to send"));
         };
