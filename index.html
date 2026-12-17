@@ -1510,7 +1510,8 @@ async function reportAutoDlg() {
   if (!r0.ok) return alert(r0.error || L("تعذر التحميل", "Unable to load"));
   openDlg(L("التقرير التلقائي", "Automatic report"), `
     <label class="check full"><input type="checkbox" name="auto" ${r0.auto ? "checked" : ""}>${L(`إرسال تقرير قبل وبعد للعميل تلقائياً`, `Send the before and after report to the customer automatically`)}</label>
-    <label>${L(`بعد كم ساعة من انتهاء الزيارة`, `Hours after the visit is done`)}<input name="hours" inputmode="decimal" class="num" value="${esc(r0.hours)}"></label>
+    <label>${L(`بعد انتهاء الزيارة بـ`, `After the visit is done`)}<select name="hours">${[[0.25, L("15 دقيقة", "15 minutes")], [0.5, L("30 دقيقة", "30 minutes")], [0.75, L("45 دقيقة", "45 minutes")], [1, L("ساعة", "1 hour")], [2, L("ساعتين", "2 hours")]]
+      .map(([h, t]) => `<option value="${h}" ${Math.abs(Number(r0.hours) - h) < 0.01 ? "selected" : ""}>${t}</option>`).join("")}${[0.25, 0.5, 0.75, 1, 2].some((h) => Math.abs(Number(r0.hours) - h) < 0.01) ? "" : `<option value="${esc(r0.hours)}" selected>${esc(r0.hours)} ${L("ساعة", "h")}</option>`}</select></label>
     <div class="full"><h4 style="margin:6px 0">${L(`سجل التقارير`, `Report record`)}</h4>${repTable(r0.log)}</div>`,
     `<button class="btn" value="save">${L(`حفظ`, `Save`)}</button>`, async (f) => {
       const r = await api("report.auto.save", { auto: !!f.auto, hours: Number(f.hours) });
