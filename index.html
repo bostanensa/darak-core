@@ -279,6 +279,8 @@ main{padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))}
   --accent:#8ED2AE; --head:#0B1A14; --off:#26312C; --sky:#8CCBEE; --sky-soft:#15303D; --toast:#2E3D36}
 [data-theme=dark] dialog::backdrop{background:rgba(0,0,0,.6)}
 .theme{background:none;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:999px;padding:1px 10px;font-size:13px;line-height:1.7}
+header.top .brand [data-visits] b{font-size:13px;font-weight:700;line-height:1.7;color:inherit;margin:0}
+.vtab{grid-column:1/-1;width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.vtab th,.vtab td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:center}.vtab tbody th{text-align:start}.vtab thead th{font-size:13px;color:var(--muted);font-weight:600}
 </style>
 </head>
 <body>
@@ -312,6 +314,26 @@ document.addEventListener("click", (e) => {
   b.outerHTML = themeBtn();
 });
 const langBtn = () => `<button type="button" class="lang" data-lang="${L("en", "ar")}">${L("English", "العربية")}</button>`;
+// visitors of the brand websites today (darakcare.com and bostanen.com), from the counter's own function; tap for the breakdown
+const HIT = API.replace(/\/api$/, "/hit");
+let siteVisits = null;
+const visitsBtn = () => `<button type="button" class="theme" data-visits aria-label="${L("زوار المواقع", "Website visitors")}" title="${L("زوار المواقع اليوم", "Website visitors today")}">👁 <b data-visits-n>${siteVisits ? siteVisits.reduce((n, r) => n + r.today, 0) : "…"}</b></button>`;
+async function loadVisits() {
+  try {
+    const r = await (await fetch(HIT, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ op: "visits", token }) })).json();
+    if (!r.ok) return;
+    siteVisits = r.rows;
+    document.querySelectorAll("[data-visits-n]").forEach((el) => (el.textContent = siteVisits.reduce((n, x) => n + x.today, 0)));
+  } catch {}
+}
+document.addEventListener("click", async (e) => {
+  if (!e.target.closest("[data-visits]")) return;
+  await loadVisits();
+  const name = { darak: L("دارك", "Darak"), bostanen: L("بستانين", "Bostanen") };
+  const rows = (siteVisits || []).map((r) => `<tr><th>${name[r.site] || esc(r.site)}</th><td>${r.today}</td><td>${r.week}</td><td>${r.total}</td><td>${r.wa}</td></tr>`).join("");
+  openDlg(L("زوار المواقع", "Website visitors"), siteVisits ? `<table class="vtab"><thead><tr><th></th><th>${L("اليوم", "Today")}</th><th>${L("7 أيام", "7 days")}</th><th>${L("الكل", "All")}</th><th>${L("واتساب 7 أيام", "WhatsApp, 7 days")}</th></tr></thead><tbody>${rows}</tbody></table>` : `<p class="empty">${L("تعذر التحميل", "Unable to load")}</p>`, "");
+});
+setInterval(() => { if (token && document.visibilityState === "visible") loadVisits(); }, 300000);
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-lang]"); if (!b) return; try { localStorage.setItem("darak_ops_lang", b.dataset.lang); } catch {} location.reload(); });
 // a section or product by the name in the page's language (the Arabic name when it has no English one)
 const secName = (s) => (EN && s?.name_en) || s?.name_ar || "";
@@ -536,12 +558,13 @@ function pulseDraw() { const i = $(".brand i"); if (i) i.innerHTML = L("منصة
 // ---------- shell ----------
 const TABS = [["today", L("اليوم", "Today")], ["cal", L("الحجز والتقويم", "Bookings and calendar")], ["orders", L("الطلبات", "Orders")], ["sections", L("الأقسام والمواعيد", "Sections and schedules")], ["products", L("المنتجات", "Products")], ["subs", L("العملاء", "Customers")], ["team", L("الفريق", "Team")], ["exec", L("سجل التنفيذ", "Service log")], ["faq", L("الردود الجاهزة", "Saved replies")]];
 function shell() {
-  $("#app").innerHTML = `<header class="top"><div class="brand"><b>${L(`دارك`, `Darak`)}</b><span>${L(`لراحة بالك وأكثر`, `Peace of mind, and more`)}</span><i>${L(`منصة العمليات`, `Operations platform`)}${pulseText()}</i>${themeBtn()}${langBtn()}</div>
+  $("#app").innerHTML = `<header class="top"><div class="brand"><b>${L(`دارك`, `Darak`)}</b><span>${L(`لراحة بالك وأكثر`, `Peace of mind, and more`)}</span><i>${L(`منصة العمليات`, `Operations platform`)}${pulseText()}</i>${visitsBtn()}${themeBtn()}${langBtn()}</div>
     <nav class="tabs" role="tablist">${TABS.map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${t}</button>`).join("")}</nav></header><main id="view"></main>`;
   $("nav.tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { S.tab = b.dataset.tab; shell(); render(); } };
   // on a phone the open tab is brought into view in the sideways row
   const on = $("nav.tabs [aria-selected=true]"), nav = $("nav.tabs");
   if (on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft += on.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - on.offsetWidth) / 2;
+  if (!siteVisits && !loadVisits.on) { loadVisits.on = true; loadVisits().finally(() => (loadVisits.on = false)); }
 }
 // several read requests of one screen in one round trip; each call gets its own result back
 async function batch(calls) {
