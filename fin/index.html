@@ -801,8 +801,8 @@ function viewSet() {
   m.innerHTML = `<div class="bar"><h2>${L("بنود المصروفات", "Expense categories")}</h2><button class="btn ghost" data-newcat="expense">+ ${L("بند", "Category")}</button></div>
     <div class="list">${S.cats.filter((c) => c.kind === "expense").map(catRow).join("")}</div>
     <div class="bar" style="margin-top:22px"><h2>${L("الأصناف", "Items")}</h2><button class="btn ghost" id="newItem">+ ${L("صنف", "Item")}</button></div>
-    <div class="list">${S.items.length ? S.items.map((i) => `<button class="row" data-item="${i.id}"><span class="who">${esc(i.name)} ${i.active ? "" : `<span class="pill off">${L("مخفي", "Hidden")}</span>`}</span>
-      <span class="amt">${i.lastPrice != null ? sar(i.lastPrice) : ""}<small class="hint">${esc(i.unit)}</small></span><span class="sub">${esc(catName(i.categoryId))}</span></button>`).join("") : `<div class="empty">${L("ما فيه أصناف", "No items yet")}</div>`}</div>
+    <div class="list">${S.items.length ? S.items.map((i) => `<button class="row" data-item="${i.id}"><span class="who">${esc(i.name)} ${i.active ? "" : `<span class="pill off">${L("مخفي", "Hidden")}</span>`}${i.recur ? ` <span class="pill">${L(`شهرياً · يوم ${i.recurDay}`, `Monthly · day ${i.recurDay}`)}</span>` : ""}</span>
+      <span class="amt">${i.recur ? sar(i.recurAmount) : i.lastPrice != null ? sar(i.lastPrice) : ""}<small class="hint">${esc(i.unit)}</small></span><span class="sub">${esc(catName(i.categoryId))}</span></button>`).join("") : `<div class="empty">${L("ما فيه أصناف", "No items yet")}</div>`}</div>
     <div class="bar" style="margin-top:22px"><h2>${L("بنود الدخل", "Income categories")}</h2><button class="btn ghost" data-newcat="income">+ ${L("بند", "Category")}</button></div>
     <div class="list">${S.cats.filter((c) => c.kind === "income").map(catRow).join("")}</div>`;
   m.onclick = (e) => {
@@ -834,14 +834,23 @@ function itemForm(i = null) {
   d.innerHTML = `<form class="dlg" id="itf"><h3>${i ? L("تعديل صنف", "Edit item") : L("صنف جديد", "New item")}</h3>
     <label class="f"><span>${L("اسم الصنف", "Item name")}</span><input id="nm" maxlength="80" value="${esc(i?.name || "")}" required></label>
     <div class="two"><label class="f"><span>${L("البند", "Category")}</span><select id="cat">${S.cats.filter((c) => c.kind === "expense").map((c) => `<option value="${c.id}" ${i?.categoryId === c.id ? "selected" : ""}>${esc(EN ? c.en || c.ar : c.ar)}</option>`).join("")}</select></label>
-    <label class="f"><span>${L("الوحدة", "Unit")}</span><input id="un" maxlength="20" value="${esc(i?.unit || "")}"></label></div>
+    <label class="f" id="unBox"><span>${L("الوحدة", "Unit")}</span><input id="un" maxlength="20" value="${esc(i?.unit || "")}"></label></div>
+    <div id="recBox"><label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="rc" ${i?.recur ? "checked" : ""}> ${L("متكرر شهرياً", "Monthly")}</label>
+    <div class="two" id="recF"><label class="f"><span>${L("المبلغ", "Amount")}</span><input id="ra" class="num" inputmode="decimal" value="${i?.recurAmount ?? ""}"></label>
+    <label class="f"><span>${L("اليوم من الشهر", "Day of the month")}</span><input id="rd" class="num" inputmode="numeric" value="${i?.recurDay ?? ""}" placeholder="1–28"></label></div></div>
     ${i ? `<label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="ac" ${i.active ? "checked" : ""}> ${L("ظاهر", "Shown")}</label>` : ""}
     <p class="err" id="er"></p><div class="acts"><button class="btn">${L("حفظ", "Save")}</button><button type="button" class="btn quiet" id="cx">${L("إلغاء", "Cancel")}</button></div></form>`;
   d.showModal();
+  // subscriptions have no unit; they can repeat every month
+  const SUBS = ["e_tech", "e_subs"];
+  const fit = () => { const sub = SUBS.includes($("#cat").value); $("#unBox").hidden = sub; $("#recBox").hidden = !sub; $("#recF").hidden = !$("#rc").checked; };
+  fit(); $("#cat").onchange = fit; $("#rc").onchange = fit;
   $("#cx").onclick = () => d.close();
   $("#itf").onsubmit = async (e) => {
     e.preventDefault();
-    const r = await api("items.save", { id: i?.id, name: $("#nm").value, categoryId: $("#cat").value, unit: $("#un").value, active: i ? $("#ac").checked : true });
+    const sub = SUBS.includes($("#cat").value), rec = sub && $("#rc").checked;
+    const r = await api("items.save", { id: i?.id, name: $("#nm").value, categoryId: $("#cat").value, unit: sub ? "" : $("#un").value, active: i ? $("#ac").checked : true,
+      recur: rec, recurAmount: rec ? digits($("#ra").value) : "", recurDay: rec ? digits($("#rd").value) : "" });
     if (!r.ok) { $("#er").textContent = r.error; return; }
     d.close(); await refreshBoot(); viewSet();
   };
