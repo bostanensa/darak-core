@@ -93,6 +93,7 @@ button.row:hover{background:var(--mist)}
 .chip .x{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0 2px;margin-inline-start:4px;opacity:.75}
 .sw{display:inline-block;width:9px;height:9px;border-radius:3px;margin-inline-end:6px;vertical-align:middle}
 .avgc{margin-bottom:12px;border-color:var(--gold);display:block;width:100%;text-align:start;font:inherit;color:inherit;cursor:pointer}.avgc .mh{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.alltime{cursor:default}.mstats b.neg{color:var(--danger)}
 .mstats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;border-top:1px solid var(--line);padding-top:10px}
 .mstats b{display:block;font-size:16px;font-weight:600}
 .mstats span{font-size:12.5px;color:var(--muted)}
@@ -429,7 +430,11 @@ async function viewMonths() {
   const tv = r.months.reduce((t, x) => t + (x.byGroup?.garden?.visits || 0), 0), ts = r.months.reduce((t, x) => t + gc.reduce((u, k) => u + (x.expCat?.[k] || 0), 0), 0);
   const avg = r.months.length ? `<button class="card avgc" data-gavg><div class="mh"><b>${L("متوسط الحديقة", "Garden average")}</b><span class="pill">${L(`${r.months.length} أشهر`, `${r.months.length} months`)}</span></div>
     <div class="mstats"><div><b>${k0(tv)}</b><span>${L("الزيارات", "Visits")}</span></div><div><b>${k0(ts)}</b><span>${L("المصروفات", "Expenses")}</span></div><div><b>${tv ? k0(ts / tv) : "—"}</b><span>${L("لكل زيارة", "Per visit")}</span></div></div></button>` : "";
-  $("#mBody").innerHTML = avg + (r.months.length ? `<div class="mgrid">${r.months.map((x, i) => {
+  // since the start: all income and approved expenses across every month, read from the same figures as the month cards
+  const ti = r.months.reduce((t, x) => t + x.income, 0), te = r.months.reduce((t, x) => t + x.spent, 0), first = r.months.length ? r.months[r.months.length - 1].month : "";
+  const all = r.months.length ? `<div class="card avgc alltime"><div class="mh"><b>${L("منذ البداية", "Since we started")}</b><span class="pill">${L(`من ${monthName(first)}`, `From ${monthName(first)}`)}</span></div>
+    <div class="mstats"><div><b>${k0(ti)}</b><span>${L("الدخل", "Income")}</span></div><div><b>${k0(te)}</b><span>${L("المصروفات", "Expenses")}</span></div><div><b class="${ti - te < 0 ? "neg" : ""}">${k0(ti - te)}</b><span>${L("الصافي", "Net")}</span></div></div></div>` : "";
+  $("#mBody").innerHTML = avg + all + (r.months.length ? `<div class="mgrid">${r.months.map((x, i) => {
     const net = x.income - x.spent, prev = r.months[i + 1];
     let delta = "";
     if (x.month !== cur && prev && prev.month === addDays(x.month + "-01", -1).slice(0, 7)) {
