@@ -572,7 +572,7 @@ async function viewExp() {
 function expRow(x, inCat = false) {
   const st = x.status === "pending" ? `<span class="pill wait">${L("بانتظار اعتمادك", "Awaiting approval")}</span>` : x.status === "rejected" ? `<span class="pill bad">${L("مرفوض", "Rejected")}</span>` : "";
   const it = itemOf(x.itemId);
-  const bits = [x.visitId ? "🔗" : "", x.paidFrom === "custody" ? `${L("عهدة", "Custody")} · ${esc(teamName(x.teamId))}` : "", secName(x.sectionId), x.photo ? "📎" : "", x.note ? esc(x.note) : ""].filter(Boolean).join(" · ");
+  const bits = [x.visitId ? "🔗" : "", x.paidFrom === "custody" ? `${L("عهدة", "Custody")} · ${esc(teamName(x.teamId))}` : "", secName(x.sectionId), x.paidOn && x.paidOn !== x.date ? `${L("دُفع", "Paid")} ${dayLabel(x.paidOn)}` : "", x.photo ? "📎" : "", x.note ? esc(x.note) : ""].filter(Boolean).join(" · ");
   return `<button class="row" data-exp="${x.id}"><span class="who">${inCat ? dayLabel(x.date) : esc(catName(x.categoryId))}${it ? ` · ${esc(it.name)}${x.qty ? ` × <bdi class="num">${n2(x.qty)}</bdi>` : ""}` : ""} ${st}</span>
     <span class="amt">${sar(x.amount)}<small class="hint"><bdi class="num">${esc(x.ref || "#" + x.no)}</bdi></small></span><span class="sub">${bits || "&nbsp;"}</span></button>`;
 }
@@ -580,7 +580,7 @@ function expView(x) {
   if (!x) return;
   const d = $("#dlg");
   d.innerHTML = `<div class="dlg"><h3>${esc(catName(x.categoryId))} · ${sar(x.amount)}</h3>
-    <p class="hint"><bdi class="num">${esc(x.ref || "#" + x.no)}</bdi> · ${dayLabel(x.date)}${x.by === "leader" ? ` · ${L("من قائد الفريق", "From the team leader")}` : ""}</p>
+    <p class="hint"><bdi class="num">${esc(x.ref || "#" + x.no)}</bdi> · ${L("الاستحقاق", "Due")} ${dayLabel(x.date)}${x.paidOn && x.paidOn !== x.date ? ` · ${L("الدفع", "Paid")} ${dayLabel(x.paidOn)}` : ""}${x.by === "leader" ? ` · ${L("من قائد الفريق", "From the team leader")}` : ""}</p>
     ${x.paidFrom === "custody" ? `<p>${L("من عهدة", "From the custody of")} ${esc(teamName(x.teamId))}</p>` : ""}
     ${x.note ? `<p>${esc(x.note)}</p>` : ""}${x.rejectReason ? `<p class="err">${esc(x.rejectReason)}</p>` : ""}
     ${/^https:\/\/drive\.google\.com\//.test(x.doc || "") ? `<p><a href="${esc(x.doc)}" target="_blank" rel="noopener">${L("فتح المستند", "Open the document")}</a></p>` : ""}
@@ -594,7 +594,7 @@ function expView(x) {
   $("#cl").onclick = () => d.close();
   if ($("#ed")) $("#ed").onclick = () => { d.close(); expForm(x); };
   if ($("#mvCat")) $("#mvCat").onchange = async (e) => {
-    const r = await api("exp.save", { id: x.id, amount: x.amount, categoryId: e.target.value, date: x.date, note: x.note, paidFrom: x.paidFrom, teamId: x.teamId, sectionId: x.sectionId, visitId: x.visitId, itemId: x.itemId, qty: x.qty });
+    const r = await api("exp.save", { id: x.id, amount: x.amount, categoryId: e.target.value, date: x.date, paidOn: x.paidOn, note: x.note, paidFrom: x.paidFrom, teamId: x.teamId, sectionId: x.sectionId, visitId: x.visitId, itemId: x.itemId, qty: x.qty });
     if (!r.ok) { toast(r.error); e.target.value = x.categoryId; return; }
     d.close(); toast(L("انتقل للبند", "Moved")); S.monthsCache = null; S.tab === "exp" ? viewExp() : draw();
   };
@@ -640,12 +640,13 @@ function expForm(x = null) {
     <div id="itemBox"></div>
     <div class="two">
       <label class="f"><span>${L("الدفع من", "Paid from")}</span><select id="from"><option value="company">${L("الشركة", "The company")}</option>${teams.map((t) => `<option value="${t.id}" ${x?.paidFrom === "custody" && x.teamId === t.id ? "selected" : ""}>${L("عهدة", "Custody")}: ${esc(t.name)}</option>`).join("")}</select></label>
-      <label class="f"><span>${L("التاريخ", "Date")}</span><input type="date" id="dt" max="${S.today}" value="${x?.date || S.today}"></label>
+      <label class="f"><span>${L("تاريخ الدفع", "Paid on")}</span><input type="date" id="pd" max="${S.today}" value="${x?.paidOn || x?.date || S.today}"></label>
     </div>
     <div class="two">
+      <label class="f"><span>${L("الاستحقاق", "Due for")}</span><input type="date" id="dt" max="${S.today}" value="${x?.date || S.today}"></label>
       <label class="f"><span>${L("القسم", "Department")}</span><select id="sec"><option value="">${L("عام", "General")}</option>${S.sections.filter((s) => s.active || s.id === x?.sectionId).map((s) => `<option value="${s.id}" ${x?.sectionId === s.id ? "selected" : ""}>${esc(secName(s.id))}</option>`).join("")}</select></label>
-      <label class="f"><span>${L("الفريق", "Team")}</span><select id="team"><option value="">—</option>${teams.map((t) => `<option value="${t.id}" ${x?.paidFrom !== "custody" && x?.teamId === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
     </div>
+    <label class="f"><span>${L("الفريق", "Team")}</span><select id="team"><option value="">—</option>${teams.map((t) => `<option value="${t.id}" ${x?.paidFrom !== "custody" && x?.teamId === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
     <label class="f"><span>${L("الزيارة", "Visit")}</span><select id="vis"><option value="">${L("بدون زيارة", "No visit")}</option></select></label>
     <label class="f"><span>${L("ملاحظة", "Note")}</span><textarea id="note" maxlength="600">${esc(x?.note || "")}</textarea></label>
     <div class="f"><span>${L("صورة الفاتورة", "Receipt photo")}</span><div class="photo-in"><input type="file" id="pic" accept="image/*,application/pdf"><span id="picV">${x?.photo ? "📎" : ""}</span></div></div>
@@ -667,7 +668,9 @@ function expForm(x = null) {
     sel.innerHTML = `<option value="">${L("بدون زيارة", "No visit")}</option>` + rows.map((v) => `<option value="${v.id}" data-sec="${esc(v.sectionId)}" ${x?.visitId === v.id ? "selected" : ""}>#${v.no} · ${esc(v.service || "")}${v.time ? ` · ${esc(v.time)}` : ""}</option>`).join("")
       + (x?.visitId && !rows.some((v) => v.id === x.visitId) ? `<option value="${x.visitId}" selected>${L("الزيارة المربوطة", "Linked visit")}</option>` : "");
   };
-  loadVisits(); $("#dt").onchange = loadVisits;
+  let dueSet = !!x && x.date !== (x.paidOn || x.date);
+  loadVisits(); $("#dt").onchange = () => { dueSet = true; loadVisits(); };
+  $("#pd").onchange = () => { if (!dueSet) { $("#dt").value = $("#pd").value; loadVisits(); } };
   $("#vis").onchange = () => { const o = $("#vis").selectedOptions[0]; if (o?.dataset.sec && S.sections.some((s) => s.id === o.dataset.sec)) $("#sec").value = o.dataset.sec; };
   const teamBox = () => ($("#team").closest(".f").hidden = $("#from").value !== "company");
   teamBox(); $("#from").onchange = teamBox;
@@ -677,7 +680,7 @@ function expForm(x = null) {
   $("#ef").onsubmit = async (e) => {
     e.preventDefault();
     const from = $("#from").value;
-    const body = { id: x?.id, amount: digits($("#amt").value), categoryId: st.cat, date: $("#dt").value, sectionId: $("#sec").value, note: $("#note").value,
+    const body = { id: x?.id, amount: digits($("#amt").value), categoryId: st.cat, date: $("#dt").value, paidOn: $("#pd").value, sectionId: $("#sec").value, note: $("#note").value,
       paidFrom: from === "company" ? "company" : "custody", teamId: from === "company" ? $("#team").value : from,
       itemId: $("#item")?.value || "", qty: digits($("#qty")?.value || ""), visitId: $("#vis").value };
     if (st.photo) { body.photoData = st.photo.data; body.photoType = st.photo.type; }
