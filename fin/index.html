@@ -233,7 +233,7 @@ const skel = (n = 3) => Array.from({ length: n }, () => `<div class="skel"></div
 // ---------- shell ----------
 let pendingCount = 0;
 function shell() {
-  const tabs = [["months", L("الشهور", "Months")], ["exp", L("المصروفات", "Expenses")], ["cust", L("العهد", "Custody")], ["inc", L("الدخل", "Income")], ["prod", L("المنتجات", "Products")], ["stock", L("المخزون", "Stock")], ["set", L("الإعدادات", "Settings")]];
+  const tabs = [["months", L("الشهور", "Months")], ["exp", L("المصروفات", "Expenses")], ["cust", L("العهد", "Custody")], ["inc", L("الدخل", "Income")], ["top", L("العملاء", "Customers")], ["prod", L("المنتجات", "Products")], ["stock", L("المخزون", "Stock")], ["set", L("الإعدادات", "Settings")]];
   $("#app").innerHTML = `<header class="top"><div class="brand"><b>${L("دارك", "Darak")}</b><span>${L("المالية", "Finance")}</span>
     <div class="tools"><a href="/">${L("العمليات", "Operations")}</a><button id="thm" aria-label="${dark() ? L("الوضع الفاتح", "Light mode") : L("الوضع الليلي", "Dark mode")}" title="${dark() ? L("الوضع الفاتح", "Light mode") : L("الوضع الليلي", "Dark mode")}">${dark() ? "☀️" : "🌙"}</button><button id="lang">${EN ? "عربي" : "English"}</button></div></div>
     <nav class="tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${t}${k === "exp" && pendingCount ? `<span class="dot num">${pendingCount}</span>` : ""}</button>`).join("")}</nav></header>
@@ -250,7 +250,21 @@ function shell() {
   $("#fab").onclick = () => expForm();
   draw();
 }
-function draw() { ({ months: () => (S.month === "garden" ? viewGarden() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, prod: viewProd, stock: viewStock, set: viewSet })[S.tab](); }
+function draw() { ({ months: () => (S.month === "garden" ? viewGarden() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, top: viewTop, prod: viewProd, stock: viewStock, set: viewSet })[S.tab](); }
+// ---------- customers: who has paid the most (Salla up to 18/12/2026, then every paid order on the platform) ----------
+async function viewTop() {
+  const m = $("#main");
+  m.innerHTML = `<div class="bar"><h2>${L("العملاء الأكثر دفعاً", "Top paying customers")}</h2></div><div id="tBody">${skel(5)}</div>`;
+  const r = await api("customers.top");
+  if (S.tab !== "top") return;
+  if (!r.ok) { $("#tBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  if (!r.rows.length) { $("#tBody").innerHTML = `<div class="empty">${L("ما فيه مدفوعات مسجلة", "No payments on record")}</div>`; return; }
+  const total = r.rows.reduce((s, c) => s + c.spent, 0), orders = r.rows.reduce((s, c) => s + c.orders, 0);
+  $("#tBody").innerHTML = `<p class="hint">${r.rows.length} ${L("عميل", "customers")} · ${orders} ${L("طلب", "orders")} · ${sar(total)}</p><div class="list">${r.rows.map((c, i) => `<div class="row">
+    <span class="who"><bdi class="num hint">${i + 1}.</bdi> ${esc(c.name)} <span class="hint num">${esc(c.code || "")}</span></span>
+    <span class="amt">${sar(c.spent)}</span>
+    <span class="sub">${c.orders} ${L("طلب", "orders")}${c.last ? ` · ${L("آخر دفع", "last paid")} <bdi class="num">${esc(c.last)}</bdi>` : ""}</span></div>`).join("")}</div>`;
+}
 // ---------- products: the selling price (from the platform), Darak's cost and the difference ----------
 async function viewProd() {
   const m = $("#main");
