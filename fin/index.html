@@ -649,7 +649,7 @@ async function viewMonths() {
   // the garden average: the garden's visit cost and every visit it did, the same figures as the cost per visit below
   const tv = r.months.reduce((t, x) => t + (x.byGroup?.garden?.units || 0), 0), ts = r.months.reduce((t, x) => t + (x.byGroup?.garden?.cost || 0), 0);
   const avg = r.months.length ? `<button class="card avgc" data-gavg><div class="mh"><b>${L("متوسط الحديقة", "Garden average")}</b><span class="pill">${L(`${r.months.length} أشهر`, `${r.months.length} months`)}</span></div>
-    <div class="mstats"><div><b>${k0(tv)}</b><span>${L("الزيارات", "Visits")}</span></div><div><b>${k0(ts)}</b><span>${L("المصروفات", "Expenses")}</span></div><div><b>${tv ? sar(Math.round((ts / tv) * 100) / 100) : "—"}</b><span>${L("لكل زيارة", "Per visit")}</span></div></div></button>` : "";
+    <div class="mstats"><div><b>${k0(tv)}</b><span>${L("الزيارات", "Visits")}</span></div><div><b>${k0(ts)}</b><span>${L("المصروفات", "Expenses")}</span></div><div><b>${tv ? (Math.round((ts / tv) * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</b><span>${L("لكل زيارة", "Per visit")}</span></div></div></button>` : "";
   // since the start: all income and approved expenses across every month, read from the same figures as the month cards
   const ti = r.months.reduce((t, x) => t + x.income, 0), te = r.months.reduce((t, x) => t + x.spent, 0), first = r.months.length ? r.months[r.months.length - 1].month : "";
   const all = r.months.length ? `<div class="card avgc alltime"><div class="mh"><b>${L("منذ البداية", "Since we started")}</b><span class="pill">${L(`من ${monthName(first)}`, `From ${monthName(first)}`)}</span></div>
