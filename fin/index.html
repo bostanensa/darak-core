@@ -597,6 +597,7 @@ const GROUPS = [
   { key: "home", ar: "صيانة المنزل", en: "Home maintenance", icon: "🔧", secs: ["plumb"] },
   { key: "ac", ar: "التكييف", en: "Air conditioning", icon: "❄️", secs: ["ac"] },
   { key: "heater", ar: "السخان", en: "Water heaters", icon: "🔥", secs: ["heater"] },
+  { key: "seals", ar: "عوازل الأبواب", en: "Door seals", icon: "🚪", secs: ["seals"] },
 ];
 const groupName = (k) => { const g = GROUPS.find((x) => x.key === k); return g ? `${g.icon} ${EN ? g.en : g.ar}` : L("عام", "General"); };
 const perVisit = (spent, n) => (n ? sar(Math.round(spent / n)) : "—");
@@ -653,10 +654,11 @@ async function viewMonths() {
   const ti = r.months.reduce((t, x) => t + x.income, 0), te = r.months.reduce((t, x) => t + x.spent, 0), first = r.months.length ? r.months[r.months.length - 1].month : "";
   const all = r.months.length ? `<div class="card avgc alltime"><div class="mh"><b>${L("منذ البداية", "Since we started")}</b><span class="pill">${L(`من ${monthName(first)}`, `From ${monthName(first)}`)}</span></div>
     <div class="mstats"><div><b>${k0(ti)}</b><span>${L("الدخل", "Income")}</span></div><div><b>${k0(te)}</b><span>${L("المصروفات", "Expenses")}</span></div><div><b class="${ti - te < 0 ? "neg" : ""}">${k0(ti - te)}</b><span>${L("الصافي", "Net")}</span></div></div></div>` : "";
-  const gv = {}; r.months.forEach((x) => Object.entries(x.byGroup || {}).forEach(([k, v]) => { if (k === "-") return; const g = (gv[k] ??= { visits: 0, spent: 0 }); g.visits += v.visits || 0; g.spent += v.spent || 0; }));
-  const gk = GROUPS.map((g) => g.key).filter((k) => gv[k] && gv[k].visits);
-  const pv = gk.length ? `<details class="card"><summary><b>${L("تكلفة الزيارة", "Cost per visit")}</b> <span class="hint">· ${gk.map((k) => `${esc(groupName(k))} ${sar(gv[k].spent / gv[k].visits)}`).join(" · ")}</span></summary>
-    ${(r.closes || []).length ? `<div class="scroll" style="margin-top:10px"><table class="mt"><thead><tr><th>${L("الشهر", "Month")}</th>${gk.map((k) => `<th>${esc(groupName(k))}</th>`).join("")}</tr></thead><tbody>${r.closes.map((c) => `<tr><td>${esc(monthName(c.month))}</td>${gk.map((k) => { const v = c.byGroup?.[k]; return `<td>${v && v.visits ? sar(v.spent / v.visits) : "—"}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : ""}</details>` : "";
+  // the cost of a visit: each department's visit-cost categories over every visit it did (door seals: over its orders), since the start and month by month
+  const gv = {}; r.months.forEach((x) => Object.entries(x.byGroup || {}).forEach(([k, v]) => { if (k === "-") return; const g = (gv[k] ??= { units: 0, cost: 0 }); g.units += v.units || 0; g.cost += v.cost || 0; }));
+  const gk = GROUPS.map((g) => g.key).filter((k) => gv[k] && gv[k].units);
+  const pv = gk.length ? `<details class="card"><summary><b>${L("تكلفة الزيارة", "Cost per visit")}</b> <span class="hint">· ${gk.map((k) => `${esc(groupName(k))} ${sar(Math.round((gv[k].cost / gv[k].units) * 100) / 100)}`).join(" · ")}</span></summary>
+    ${(r.closes || []).length ? `<div class="scroll" style="margin-top:10px"><table class="mt"><thead><tr><th>${L("الشهر", "Month")}</th>${gk.map((k) => `<th>${esc(groupName(k))}</th>`).join("")}</tr></thead><tbody>${r.closes.map((c) => `<tr><td>${esc(monthName(c.month))}</td>${gk.map((k) => { const v = c.byGroup?.[k]; return `<td>${v && v.units && v.cost > 0 ? sar(Math.round((v.cost / v.units) * 100) / 100) : "—"}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : ""}</details>` : "";
   // the Peace of Mind package: what its members paid, what their orders outside garden care cost, and what is left
   const pk = r.peace, pkc = pk ? `<button class="card avgc" data-peace><div class="mh"><b>${L("باقة راحة البال", "Peace of Mind package")}</b><span class="pill">${L(`${pk.members.length} مشتركين`, `${pk.members.length} members`)}</span></div>
     <div class="mstats"><div><b>${k0(pk.paid)}</b><span>${L("المدفوع", "Paid")}</span></div><div><b>${k0(pk.spent)}</b><span>${L("المصروف", "Spent")}</span></div><div><b class="${pk.paid - pk.spent < 0 ? "neg" : ""}">${k0(pk.paid - pk.spent)}</b><span>${L("المتبقي", "Left")}</span></div></div></button>` : "";
@@ -1127,7 +1129,9 @@ function itemForm(i = null) {
 }
 
 // ---------- start ----------
-const applyBoot = (b) => Object.assign(S, { cats: b.cats, items: b.items, assets: b.assets || [], people: b.people || [], teams: b.teams, sections: b.sections, brands: b.brands, balances: b.balances, today: b.today });
+// door seals is a finance department of its own: off the platform's menu (inactive there), chosen here for its costs
+const withSeals = (ss) => ss.map((s) => (s.id === "seals" ? { ...s, active: true } : s));
+const applyBoot = (b) => Object.assign(S, { cats: b.cats, items: b.items, assets: b.assets || [], people: b.people || [], teams: b.teams, sections: withSeals(b.sections || []), brands: b.brands, balances: b.balances, today: b.today });
 function applyPending(p) {
   const before = pendingCount;
   pendingCount = p.ok ? p.rows.length : 0;
