@@ -183,7 +183,7 @@ async function call(url, op, args = {}) {
 }
 // the screen opens on the last figures this device saw (kept in localStorage per request), and the fresh ones replace them
 // as soon as they arrive. A change saved here (any other request) drops the kept figures, so nothing old is shown after it.
-const READS = new Set(["boot", "months", "summary", "exp.list", "inc.list", "custody.list", "customers.top", "products.list", "stock.list", "stock.item", "garden.avg", "visits.costed", "visits.day", "visit.fin"]);
+const READS = new Set(["boot", "months", "summary", "exp.list", "inc.list", "custody.list", "customers.top", "assets.list", "products.list", "stock.list", "stock.item", "garden.avg", "visits.costed", "visits.day", "visit.fin"]);
 const CK = "darak_fin_c1:";
 const kept = (k) => { try { return JSON.parse(localStorage.getItem(CK + k) || "null"); } catch { return null; } };
 const keep = (k, v) => { try { localStorage.setItem(CK + k, JSON.stringify(v)); } catch { /* full or blocked: the screen still works, just without the saved copy */ } };
@@ -254,7 +254,7 @@ function gate(expired) {
 }
 
 // ---------- helpers ----------
-const S = { cats: [], items: [], teams: [], sections: [], brands: [], balances: [], tab: "months", month: "", expMo: "", incMo: "", today: "" };
+const S = { cats: [], items: [], assets: [], teams: [], sections: [], brands: [], balances: [], tab: "months", month: "", expMo: "", incMo: "", today: "" };
 const digits = (v) => String(v ?? "").replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/٫/g, ".").replace(/[,،\s]/g, "");
 const dark = () => document.documentElement.dataset.theme === "dark";
 const n2 = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -277,7 +277,7 @@ const skel = (n = 3) => Array.from({ length: n }, () => `<div class="skel"></div
 // ---------- shell ----------
 let pendingCount = 0;
 function shell() {
-  const tabs = [["months", L("الشهور", "Months")], ["exp", L("المصروفات", "Expenses")], ["cust", L("العهد", "Custody")], ["inc", L("الدخل", "Income")], ["top", L("العملاء", "Customers")], ["prod", L("المنتجات", "Products")], ["stock", L("المخزون", "Stock")], ["set", L("الإعدادات", "Settings")]];
+  const tabs = [["months", L("الشهور", "Months")], ["exp", L("المصروفات", "Expenses")], ["cust", L("العهد", "Custody")], ["inc", L("الدخل", "Income")], ["top", L("العملاء", "Customers")], ["prod", L("المنتجات", "Products")], ["stock", L("المخزون", "Stock")], ["assets", L("الأصول", "Assets")], ["set", L("الإعدادات", "Settings")]];
   $("#app").innerHTML = `<header class="top"><div class="brand"><b>${L("دارك", "Darak")}</b><span>${L("المالية", "Finance")}</span>
     <div class="tools"><a href="/">${L("العمليات", "Operations")}</a><button id="thm" aria-label="${dark() ? L("الوضع الفاتح", "Light mode") : L("الوضع الليلي", "Dark mode")}" title="${dark() ? L("الوضع الفاتح", "Light mode") : L("الوضع الليلي", "Dark mode")}">${dark() ? "☀️" : "🌙"}</button><button id="lang">${EN ? "عربي" : "English"}</button></div></div>
     <nav class="tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${t}${k === "exp" && pendingCount ? `<span class="dot num">${pendingCount}</span>` : ""}</button>`).join("")}</nav></header>
@@ -296,7 +296,7 @@ function shell() {
 }
 function draw() {
   try { localStorage.setItem("darak_fin_view", JSON.stringify({ tab: S.tab, month: S.month, expMo: S.expMo, incMo: S.incMo, f: expFilter })); } catch { /* not kept */ }
-  return ({ months: () => (S.month === "garden" ? viewGarden() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, top: viewTop, prod: viewProd, stock: viewStock, set: viewSet })[S.tab]();
+  return ({ months: () => (S.month === "garden" ? viewGarden() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, top: viewTop, prod: viewProd, stock: viewStock, assets: viewAssets, set: viewSet })[S.tab]();
 }
 // ---------- customers: who has paid the most (Salla up to 18/12/2026, then every paid order on the platform) ----------
 async function viewTop() {
@@ -352,6 +352,99 @@ function prodForm(p) {
 }
 
 // ---------- stock: what was bought and is held; purchases come in, what is used goes out ----------
+// ---------- operating assets ----------
+const AKINDS = [["equip", L("معدات", "Equipment")], ["hand", L("عدة يدوية", "Hand tools")], ["device", L("أجهزة", "Devices")], ["vehicle", L("سيارات", "Vehicles")]];
+const akName = (k) => (AKINDS.find((x) => x[0] === k) || AKINDS[0])[1];
+// what the asset's record says about the way it is run: past its life, out early, or costly to keep
+function aSignal(x) {
+  if (x.status === "retired") return x.used < x.life ? `<span class="pill bad">${L("خرج قبل عمره", "Out before its life")}</span>` : `<span class="pill">${L("خارج الخدمة", "Out of service")}</span>`;
+  if (x.maint > x.cost * 0.5) return `<span class="pill wait">${L("صيانته عالية", "High upkeep")}</span>`;
+  if (x.used > x.life) return `<span class="pill">${L("تجاوز عمره", "Past its life")} ✓</span>`;
+  return "";
+}
+async function viewAssets() {
+  const m = $("#main");
+  m.innerHTML = `<div class="bar"><h2>${L("الأصول", "Assets")}</h2><button class="btn ghost" id="addAs">+ ${L("أصل", "Asset")}</button></div><div id="aBody">${skel(4)}</div>`;
+  $("#addAs").onclick = () => assetForm();
+  const r = await api("assets.list");
+  if (S.tab !== "assets") return;
+  if (!r.ok) { $("#aBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  S.assetRows = r.rows;
+  const on = r.rows.filter((x) => x.status === "active");
+  const tCost = on.reduce((t, x) => t + x.cost, 0), tBook = on.reduce((t, x) => t + x.book, 0), tMaint = r.rows.reduce((t, x) => t + x.maint, 0);
+  const f = r.fixed, fixedRows = [[L("إهلاك الأصول", "Asset depreciation"), f.dep], [L("الأجور · متوسط 3 شهور", "Wages · 3-month average"), f.wages], [L("السكن · متوسط 3 شهور", "Housing · 3-month average"), f.housing], ...f.recur.map((x) => [x.name, x.amount])].filter((x) => x[1]);
+  const fixedTot = fixedRows.reduce((t, x) => t + x[1], 0);
+  const kpis = `<div class="kpis"><div class="kpi"><span>${L("قيمة الشراء", "Purchase value")}</span><b>${sar(tCost)}</b><small class="hint">${L(`${on.length} أصل شغال`, `${on.length} in service`)}</small></div>
+    <div class="kpi"><span>${L("القيمة الحالية", "Book value")}</span><b>${sar(tBook)}</b></div>
+    <div class="kpi"><span>${L("إهلاك هذا الشهر", "This month's depreciation")}</span><b>${sar(f.dep)}</b></div>
+    <div class="kpi"><span>${L("الصيانة", "Maintenance")}</span><b>${sar(tMaint)}</b></div></div>`;
+  const fixed = `<div class="card"><h3>${L("التكاليف الثابتة بالشهر", "Fixed costs a month")}</h3>${fixedRows.map(([n, v]) => `<div class="hrow"><div class="nm">${esc(n)}</div><div></div><div class="val">${sar(v)}</div></div>`).join("")}
+    <div class="hrow" style="border-top:1px solid var(--line);padding-top:8px;margin-top:4px"><div class="nm"><b>${L("المجموع", "Total")}</b></div><div></div><div class="val"><b>${sar(fixedTot)}</b></div></div></div>`;
+  const est = `<div class="card"><h3>${L("تقدير أصل جديد", "Estimate a new asset")}</h3>
+    <div class="two"><label class="f"><span>${L("القيمة", "Value")}</span><input class="num" id="eC" inputmode="decimal" placeholder="20000"></label><label class="f"><span>${L("الإهلاك الشهري %", "Monthly depreciation %")}</span><input class="num" id="eR" inputmode="decimal" value="3.5"></label></div>
+    <div class="mstats" id="eOut"><div><b>—</b><span>${L("بالشهر", "A month")}</span></div><div><b>—</b><span>${L("العمر بالشهور", "Life in months")}</span></div><div><b>—</b><span>${L(`على زيارة الحديقة · ${r.gardenVisits}`, `Per garden visit · ${r.gardenVisits}`)}</span></div></div></div>`;
+  const rate = `<div class="card"><h3>${L("نسبة الإهلاك لكل الأصول", "One rate for every asset")}</h3><div class="two"><label class="f"><span>${L("الإهلاك الشهري %", "Monthly depreciation %")}</span><input class="num" id="bR" inputmode="decimal" value="${on[0]?.rate ?? 3.5}"></label><div class="f" style="align-self:end"><button class="btn quiet" id="bRgo">${L("تطبيق على الأصول الشغالة", "Apply to assets in service")}</button></div></div></div>`;
+  const groups = AKINDS.map(([k, n]) => [k, n, r.rows.filter((x) => x.kind === k)]).filter((g) => g[2].length);
+  const list = groups.map(([k, n, xs]) => `<details class="card catg" open><summary><span class="nm">${esc(n)}</span><span class="pill num">${xs.length}</span><span class="hint">${sar(xs.filter((x) => x.status === "active").reduce((t, x) => t + x.thisMonth, 0))} / ${L("شهر", "mo")}</span></summary>
+    <div class="list">${xs.map((x) => `<button class="row" data-as="${x.id}"><span class="who">${esc(x.name)} ${aSignal(x)}</span>
+      <span class="amt">${sar(x.monthly)}<small class="hint">${L("الحالية", "Now")} ${sar(x.book)}</small></span>
+      <span class="sub">${sar(x.cost)} · <bdi class="num">${x.used}/${x.life}</bdi> ${L("شهر", "months")}${x.maint ? ` · ${L("صيانة", "Upkeep")} ${sar(x.maint)}` : ""}</span></button>`).join("")}</div></details>`).join("");
+  $("#aBody").innerHTML = kpis + `<div class="two-col"><div>${list || `<div class="list"><div class="empty">${L("ما فيه أصول", "No assets")}</div></div>`}</div><div>${fixed}${est}${rate}</div></div>`;
+  const calc = () => {
+    const c = Number(digits($("#eC").value)), p = Number(digits($("#eR").value)), o = $("#eOut").querySelectorAll("b");
+    const ok = c > 0 && p > 0 && p <= 100, mo = ok ? (c * p) / 100 : 0;
+    o[0].innerHTML = ok ? sar(mo) : "—"; o[1].innerHTML = ok ? k0(Math.ceil(100 / p)) : "—"; o[2].innerHTML = ok && r.gardenVisits ? sar(mo / r.gardenVisits) : "—";
+  };
+  $("#eC").oninput = calc; $("#eR").oninput = calc;
+  $("#bRgo").onclick = async () => {
+    const p = digits($("#bR").value);
+    if (!confirm(L(`تطبق ${p}% على كل الأصول الشغالة؟`, `Apply ${p}% to every asset in service?`))) return;
+    const q = await api("assets.rate", { rate: p });
+    if (!q.ok) return toast(q.error);
+    toast(L(`انطبقت على ${q.n} أصل`, `Applied to ${q.n} assets`)); S.monthsCache = null; viewAssets();
+  };
+  $("#aBody").onclick = (e) => { const b = e.target.closest("[data-as]"); if (b) assetForm(S.assetRows.find((x) => x.id === b.dataset.as)); };
+}
+function assetForm(x = null) {
+  const d = $("#dlg");
+  d.innerHTML = `<form class="dlg" id="af"><h3>${x ? esc(x.name) : L("أصل جديد", "New asset")}</h3>
+    ${x ? `<div class="mstats" style="margin-bottom:12px"><div><b><bdi class="num">${x.used}/${x.life}</bdi></b><span>${L("شهر من عمره", "Months of its life")}</span></div><div><b>${k0(x.dep + x.loss)}</b><span>${L("الإهلاك حتى الآن", "Depreciated so far")}</span></div><div><b>${k0(x.perMonth)}</b><span>${L("التكلفة الفعلية بالشهر", "Actual cost a month")}</span></div></div>` : ""}
+    <label class="f"><span>${L("الاسم", "Name")}</span><input id="nm" maxlength="120" value="${esc(x?.name || "")}" required></label>
+    <div class="two"><label class="f"><span>${L("النوع", "Type")}</span><select id="kd">${AKINDS.map(([k, n]) => `<option value="${k}" ${(x?.kind || "equip") === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+      <label class="f"><span>${L("تاريخ الشراء", "Bought on")}</span><input type="date" id="bo" max="${S.today}" value="${x?.boughtOn || S.today}" required></label></div>
+    <div class="two"><label class="f"><span>${L("القيمة", "Value")}</span><input class="num" id="co" inputmode="decimal" value="${x?.cost ?? ""}" required></label>
+      <label class="f"><span>${L("الإهلاك الشهري %", "Monthly depreciation %")}</span><input class="num" id="rt" inputmode="decimal" value="${x?.rate ?? 3.5}" required></label></div>
+    <label class="f"><span>${L("رقم المصروف (الفاتورة)", "Expense number (invoice)")}</span><input class="num" id="en" inputmode="numeric" value="${x?.expenseNo ?? ""}" placeholder="47"></label>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="gd" ${x ? (x.garden ? "checked" : "") : "checked"}> ${L("يحسب في متوسط الحديقة", "Counts in the garden average")}</label>
+    <div class="two"><label class="f"><span>${L("الحالة", "Status")}</span><select id="stt"><option value="active">${L("شغال", "In service")}</option><option value="retired" ${x?.status === "retired" ? "selected" : ""}>${L("خارج الخدمة", "Out of service")}</option></select></label>
+      <label class="f" id="roBox"><span>${L("تاريخ الخروج", "Out on")}</span><input type="date" id="ro" max="${S.today}" value="${x?.retiredOn || S.today}"></label></div>
+    <label class="f"><span>${L("ملاحظة", "Note")}</span><input id="nt" maxlength="600" value="${esc(x?.note || "")}"></label>
+    ${x?.maintDocs?.length ? `<details class="card" style="margin:0 0 12px"><summary><b>${L("الصيانة", "Maintenance")}</b> · ${sar(x.maint)}</summary><div class="list" style="margin-top:8px">${x.maintDocs.map((y) => `<div class="row"><span class="who">${esc(y.note || y.ref)}</span><span class="amt">${sar(y.amount)}</span><span class="sub">${dayLabel(y.date)} · <bdi class="num">${esc(y.ref)}</bdi></span></div>`).join("")}</div></details>` : ""}
+    <p class="err" id="er"></p>
+    <div class="acts"><button class="btn" id="sv">${L("حفظ", "Save")}</button><button type="button" class="btn quiet grow" id="cx">${L("إلغاء", "Cancel")}</button>${x ? `<button type="button" class="btn danger" id="dl">${L("حذف", "Delete")}</button>` : ""}</div></form>`;
+  d.showModal();
+  const ro = () => ($("#roBox").hidden = $("#stt").value !== "retired");
+  ro(); $("#stt").onchange = ro;
+  $("#kd").onchange = () => { if (!x) $("#gd").checked = !["device", "vehicle"].includes($("#kd").value); };
+  $("#cx").onclick = () => d.close();
+  const done = async (msg) => { d.close(); toast(msg); S.monthsCache = null; await refreshBoot(); if (S.tab === "assets") viewAssets(); };
+  if ($("#dl")) $("#dl").onclick = async () => {
+    if (!confirm(L("تحذف هذا الأصل؟", "Delete this asset?"))) return;
+    const q = await api("assets.delete", { id: x.id });
+    if (!q.ok) return toast(q.error);
+    done(L("انحذف", "Deleted"));
+  };
+  $("#af").onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { id: x?.id, name: $("#nm").value, kind: $("#kd").value, boughtOn: $("#bo").value, cost: digits($("#co").value), rate: digits($("#rt").value),
+      expenseNo: digits($("#en").value), garden: $("#gd").checked, status: $("#stt").value, retiredOn: $("#ro").value, note: $("#nt").value };
+    $("#sv").disabled = true;
+    const q = await api("assets.save", body);
+    $("#sv").disabled = false;
+    if (!q.ok) { $("#er").textContent = q.error; return; }
+    done(L("انحفظ", "Saved"));
+  };
+}
 async function viewStock() {
   const m = $("#main");
   m.innerHTML = `<div class="bar"><h2>${L("المخزون", "Stock")}</h2><button class="btn ghost" id="addSt">+ ${L("صنف", "Item")}</button></div><div id="sBody">${skel(4)}</div>`;
@@ -488,7 +581,7 @@ async function viewMonths() {
       delta = `<span class="delta ${d > 0 ? "up" : d < 0 ? "down" : "same"}">${d > 0 ? "↑" : d < 0 ? "↓" : "="} <bdi class="num">${Math.abs(d)}%</bdi></span>`;
     }
     return `<button class="mcard" data-month="${x.month}">
-      <div class="mh"><b>${esc(monthName(x.month))}</b>${x.month === cur ? `<span class="pill gold">${L("الشهر الحالي", "This month")}</span>` : ""}${x.pending ? `<span class="pill wait">${L("ينتظر اعتمادك", "Awaiting approval")}</span>` : ""}</div>
+      <div class="mh"><b>${esc(monthName(x.month))}</b>${x.month === cur ? `<span class="pill gold">${L("الشهر الحالي", "This month")}</span>` : ""}${x.pending ? `<span class="pill wait">${L("ينتظر اعتمادك", "Awaiting approval")}</span>` : ""}${x.assets?.buy ? `<span class="pill">${L("أصول", "Assets")} <bdi class="num">${k0(x.assets.buy)}</bdi></span>` : ""}</div>
       <div class="mbig"><b class="${net < 0 ? "neg" : ""}">${k0(net)}</b><span>${L("ر.س صافي", "SAR net")}</span>${delta}</div>
       ${catStrip(x.expCat, x.spent)}
       <div class="mstats"><div><b>${k0(x.income)}</b><span>${L("الدخل", "Income")}</span></div><div><b>${k0(x.spent)}</b><span>${L("المصروفات", "Expenses")}</span></div><div><b>${x.visits ? k0(x.spent / x.visits) : "—"}</b><span>${L(`لكل زيارة · ${x.visits}`, `Per visit · ${x.visits}`)}</span></div></div>
@@ -520,7 +613,7 @@ async function viewGarden() {
       <div style="margin-top:8px">${catRows(tot)}</div></div>
     ${r.months.map((x) => `<details class="card"><summary><b>${esc(monthName(x.month))}</b> <span class="hint">· ${x.visits} ${L("زيارة", "visits")} · ${sar(x.spent)} · ${L("لكل زيارة", "per visit")} ${x.visits ? sar(Math.round(x.spent / x.visits)) : "—"}</span></summary>
       <div style="margin-top:8px">${catRows(x.cats)}</div>
-      <div class="list" style="margin-top:10px">${x.docs.map((d) => `<button class="row" data-gexp="${d.id}"><span class="who">${esc(catName(d.categoryId))}</span><span class="amt">${sar(d.amount)}<small class="hint"><bdi class="num">${esc(d.ref)}</bdi></small></span><span class="sub">${dayLabel(d.date)}${d.note ? " · " + esc(d.note) : ""}</span></button>`).join("") || `<div class="empty">—</div>`}</div></details>`).join("")}`;
+      <div class="list" style="margin-top:10px">${x.docs.map((d) => d.asset ? `<div class="row"><span class="who">${esc(d.ref)} · ${esc(d.note)}</span><span class="amt">${sar(d.amount)}</span><span class="sub">${dayLabel(d.date)}</span></div>` : `<button class="row" data-gexp="${d.id}"><span class="who">${esc(catName(d.categoryId))}</span><span class="amt">${sar(d.amount)}<small class="hint"><bdi class="num">${esc(d.ref)}</bdi></small></span><span class="sub">${dayLabel(d.date)}${d.note ? " · " + esc(d.note) : ""}</span></button>`).join("") || `<div class="empty">—</div>`}</div></details>`).join("")}`;
   const setCat = async (id, on) => { const q = await api("cats.garden", { id, on }); if (!q.ok) return toast(q.error); S.cats = q.cats; S.monthsCache = null; viewGarden(); };
   $("#gBody").onclick = async (e) => {
     const off = e.target.closest("[data-goff]");
@@ -543,6 +636,7 @@ async function viewMonth(mo) {
     <div class="kpi"><span>${L("الدخل", "Income")}</span><b>${sar(sum.income)}</b><small class="hint">${L(`${inc.rows.length} طلب`, `${inc.rows.length} orders`)}</small>${brandShare(Object.fromEntries(Object.entries(sum.byBrand || {}).filter(([k]) => k !== "darak" && k !== "-").map(([k, v]) => [k, { income: v, visits: 0 }])), "income")}</div>
     <div class="kpi"><span>${L("المصروفات", "Expenses")}</span><b>${sar(sum.spent)}</b><small class="hint">${L(`${ex.rows.filter((x) => x.status === "approved").length} مستند`, `${ex.rows.filter((x) => x.status === "approved").length} documents`)}</small></div>
     <div class="kpi ${sum.net >= 0 ? "pos" : "neg"}"><span>${L("الصافي", "Net")}</span><b>${sar(sum.net)}</b><small class="hint">${L("المصروف", "Spent")} ${pct(sum.spent, sum.income)} ${L("من الدخل", "of income")}</small></div>
+    ${sum.assets && (sum.assets.buy || sum.assets.dep) ? `<div class="kpi"><span>${L("الأصول", "Assets")}</span><b>${sar(sum.assets.dep)}</b><small class="hint">${L("إهلاك الشهر", "This month's depreciation")}${sum.assets.buy ? ` · ${L("شراء", "Bought")} ${sar(sum.assets.buy)}` : ""}</small></div>` : ""}
     ${sum.pending ? `<div class="kpi wait"><span>${L("بانتظار اعتمادك", "Awaiting your approval")}</span><b>${sar(sum.pending)}</b></div>` : ""}</div>`;
   const hrows = (obj, nameOf, color) => { const rows = Object.entries(obj).sort((a, b) => b[1] - a[1]); const max = rows[0]?.[1] || 1;
     return rows.length ? rows.map(([k, v]) => `<div class="hrow"><div class="nm">${esc(nameOf(k))}</div><div class="hb"><i style="width:${Math.max(2, (v / max) * 100)}%;background:${color(k)}"></i></div><div class="val">${sar(v)}</div></div>`).join("") : `<p class="hint">${L("لا شيء", "Nothing")}</p>`; };
@@ -650,6 +744,7 @@ function expView(x) {
     ${x.note ? `<p>${esc(x.note)}</p>` : ""}${x.rejectReason ? `<p class="err">${esc(x.rejectReason)}</p>` : ""}
     ${/^https:\/\/drive\.google\.com\//.test(x.doc || "") ? `<p><a href="${esc(x.doc)}" target="_blank" rel="noopener">${L("فتح المستند", "Open the document")}</a></p>` : ""}
     ${x.status !== "pending" ? `<label class="f"><span>${L("البند", "Category")}</span><select id="mvCat">${S.cats.filter((c) => c.kind === "expense" && (c.active || c.id === x.categoryId)).map((c) => `<option value="${c.id}" ${c.id === x.categoryId ? "selected" : ""}>${esc(catName(c.id))}</option>`).join("")}</select></label>` : ""}
+    ${x.assetId ? `<p class="hint">${L("صيانة", "Maintenance")}: ${esc((S.assets.find((a) => a.id === x.assetId) || {}).name || "")}</p>` : ""}
     ${x.visitId ? `<p><button class="btn ghost" id="vf">${L("الزيارة: السعر والتكلفة", "The visit: price and cost")}</button></p>` : ""}
     <div id="ph"></div>
     <div class="acts">${x.status === "pending" ? `<button class="btn" id="ok">${L("اعتماد", "Approve")}</button><button class="btn danger" id="no">${L("رفض", "Reject")}</button>` : `<button class="btn quiet" id="ed">${L("تعديل", "Edit")}</button>`}
@@ -659,7 +754,7 @@ function expView(x) {
   $("#cl").onclick = () => d.close();
   if ($("#ed")) $("#ed").onclick = () => { d.close(); expForm(x); };
   if ($("#mvCat")) $("#mvCat").onchange = async (e) => {
-    const r = await api("exp.save", { id: x.id, amount: x.amount, categoryId: e.target.value, date: x.date, paidOn: x.paidOn, note: x.note, paidFrom: x.paidFrom, teamId: x.teamId, sectionId: x.sectionId, visitId: x.visitId, itemId: x.itemId, qty: x.qty });
+    const r = await api("exp.save", { id: x.id, amount: x.amount, categoryId: e.target.value, date: x.date, paidOn: x.paidOn, note: x.note, paidFrom: x.paidFrom, teamId: x.teamId, sectionId: x.sectionId, visitId: x.visitId, itemId: x.itemId, qty: x.qty, assetId: x.assetId });
     if (!r.ok) { toast(r.error); e.target.value = x.categoryId; return; }
     d.close(); toast(L("انتقل للبند", "Moved")); S.monthsCache = null; S.tab === "exp" ? viewExp() : draw();
   };
@@ -713,6 +808,7 @@ function expForm(x = null) {
     </div>
     <label class="f"><span>${L("الفريق", "Team")}</span><select id="team"><option value="">—</option>${teams.map((t) => `<option value="${t.id}" ${x?.paidFrom !== "custody" && x?.teamId === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
     <label class="f"><span>${L("الزيارة", "Visit")}</span><select id="vis"><option value="">${L("بدون زيارة", "No visit")}</option></select></label>
+    ${S.assets.some((a) => a.active || a.id === x?.assetId) ? `<label class="f"><span>${L("صيانة أصل", "Maintenance of an asset")}</span><select id="ast"><option value="">—</option>${S.assets.filter((a) => a.active || a.id === x?.assetId).map((a) => `<option value="${a.id}" ${x?.assetId === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>` : ""}
     <label class="f"><span>${L("ملاحظة", "Note")}</span><textarea id="note" maxlength="600">${esc(x?.note || "")}</textarea></label>
     <div class="f"><span>${L("صورة الفاتورة", "Receipt photo")}</span><div class="photo-in"><input type="file" id="pic" accept="image/*,application/pdf"><span id="picV">${x?.photo ? "📎" : ""}</span></div></div>
     <p class="err" id="er"></p>
@@ -748,6 +844,7 @@ function expForm(x = null) {
     const body = { id: x?.id, amount: digits($("#amt").value), categoryId: st.cat, date: $("#dt").value, paidOn: $("#pd").value, sectionId: $("#sec").value, note: $("#note").value,
       paidFrom: from === "company" ? "company" : "custody", teamId: from === "company" ? $("#team").value : from,
       itemId: $("#item")?.value || "", qty: digits($("#qty")?.value || ""), visitId: $("#vis").value };
+    if ($("#ast")) body.assetId = $("#ast").value;
     if (st.photo) { body.photoData = st.photo.data; body.photoType = st.photo.type; }
     $("#sv").disabled = true;
     const r = await api("exp.save", body);
@@ -922,7 +1019,7 @@ function itemForm(i = null) {
 }
 
 // ---------- start ----------
-const applyBoot = (b) => Object.assign(S, { cats: b.cats, items: b.items, teams: b.teams, sections: b.sections, brands: b.brands, balances: b.balances, today: b.today });
+const applyBoot = (b) => Object.assign(S, { cats: b.cats, items: b.items, assets: b.assets || [], teams: b.teams, sections: b.sections, brands: b.brands, balances: b.balances, today: b.today });
 function applyPending(p) {
   const before = pendingCount;
   pendingCount = p.ok ? p.rows.length : 0;
