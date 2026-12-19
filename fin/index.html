@@ -600,11 +600,12 @@ const GROUPS = [
   { key: "seals", ar: "عوازل الأبواب", en: "Door seals", icon: "🚪", secs: ["seals"] },
 ];
 const groupName = (k) => { const g = GROUPS.find((x) => x.key === k); return g ? `${g.icon} ${EN ? g.en : g.ar}` : L("عام", "General"); };
-const perVisit = (spent, n) => (n ? sar(Math.round(spent / n)) : "—");
+const perVisit = (spent, n) => (n ? sar(Math.round((spent / n) * 100) / 100) : "—");
 const PAL = ["#1C5743", "#B8923A", "#1C6A93", "#8A5A00", "#6E4F8F", "#3E8E7E", "#B5654A", "#5E7A99", "#8C7A2E", "#5F8A3C", "#A0526D", "#4F6D7A"];
 const catColor = (id) => { const i = S.cats.findIndex((c) => c.id === id); return i < 0 ? "var(--line)" : PAL[i % PAL.length]; };
 const pct = (a, b) => (b ? `<bdi class="num">${Math.round((a / b) * 100)}%</bdi>` : "—");
-const k0 = (n) => `<bdi class="num">${Math.round(n || 0).toLocaleString("en-US")}</bdi>`;
+// amounts keep their halalas: up to two decimals, shown only when there are any
+const k0 = (n) => `<bdi class="num">${(Math.round((n || 0) * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}</bdi>`;
 function catStrip(obj, total) {
   // a category can go below zero (package income passed on to garden care): the strip shows the positive shares only
   const pos = Object.entries(obj).filter(([, v]) => v > 0), all = pos.reduce((t, [, v]) => t + v, 0) || total || 1;
@@ -709,7 +710,7 @@ async function viewGarden() {
   const others = S.cats.filter((c) => c.kind === "expense" && c.active && !r.cats.includes(c.id));
   const catRows = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="hrow"><div class="nm"><i class="sw" style="background:${catColor(k)}"></i>${esc(catName(k))}</div><div></div><div class="val">${sar(v)}</div></div>`).join("");
   $("#gBody").innerHTML = `<div class="card avgc" style="cursor:default"><div class="mstats" style="border:0;padding-top:0"><div><b>${k0(tv)}</b><span>${L("زيارات منفذة", "Visits done")}</span></div><div><b>${k0(ts)}</b><span>${L("المصروف", "Spent")}</span></div><div><b>${tv ? k0(ts / tv) : "—"}</b><span>${L("لكل زيارة", "Per visit")}</span></div></div>
-      <p class="hint" style="text-align:center;margin:10px 0 0"><bdi class="num">${Math.round(ts).toLocaleString("en-US")}</bdi> ÷ <bdi class="num">${tv}</bdi> = <bdi class="num">${tv ? Math.round(ts / tv).toLocaleString("en-US") : "—"}</bdi> ${L("ر.س", "SAR")}</p></div>
+      <p class="hint" style="text-align:center;margin:10px 0 0"><bdi class="num">${(Math.round(ts * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}</bdi> ÷ <bdi class="num">${tv}</bdi> = <bdi class="num">${tv ? Math.round(ts / tv).toLocaleString("en-US") : "—"}</bdi> ${L("ر.س", "SAR")}</p></div>
     <div class="card"><h3>${L("البنود المحسوبة", "Categories counted")}</h3>
       <div class="chips">${r.cats.map((k) => `<span class="chip" aria-pressed="true">${esc(catName(k))} <button type="button" class="x" data-goff="${k}" aria-label="${L("إزالة", "Remove")}">×</button></span>`).join("") || `<span class="hint">—</span>`}</div>
       ${others.length ? `<label class="f" style="margin-top:10px"><span>${L("إضافة بند", "Add a category")}</span><select id="gAdd"><option value="">—</option>${others.map((c) => `<option value="${c.id}">${esc(catName(c.id))}</option>`).join("")}</select></label>` : ""}

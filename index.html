@@ -505,7 +505,8 @@ function formData(form) {
   for (const el of form.elements) {
     if (!el.name) continue;
     if (el.type === "checkbox") { if (el.dataset.multi) (o[el.name] ||= []), el.checked && o[el.name].push(el.value); else o[el.name] = el.checked; }
-    else o[el.name] = el.value;
+    // numbers typed with Arabic digits, the Arabic decimal mark or thousands commas are read as plain numbers, halalas kept
+    else o[el.name] = el.inputMode === "decimal" || el.inputMode === "numeric" ? String(el.value).replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[٫]/g, ".").replace(/[,،\s]/g, "") : el.value;
   }
   return o;
 }
