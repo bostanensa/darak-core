@@ -595,7 +595,9 @@ const catColor = (id) => { const i = S.cats.findIndex((c) => c.id === id); retur
 const pct = (a, b) => (b ? `<bdi class="num">${Math.round((a / b) * 100)}%</bdi>` : "—");
 const k0 = (n) => `<bdi class="num">${Math.round(n || 0).toLocaleString("en-US")}</bdi>`;
 function catStrip(obj, total) {
-  return `<div class="gbar">${Object.entries(obj).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<i style="width:${(v / (total || 1)) * 100}%;background:${catColor(k)}" title="${esc(catName(k))}"></i>`).join("")}</div>`;
+  // a category can go below zero (package income passed on to garden care): the strip shows the positive shares only
+  const pos = Object.entries(obj).filter(([, v]) => v > 0), all = pos.reduce((t, [, v]) => t + v, 0) || total || 1;
+  return `<div class="gbar">${pos.sort((a, b) => b[1] - a[1]).map(([k, v]) => `<i style="width:${(v / all) * 100}%;background:${catColor(k)}" title="${esc(catName(k))}"></i>`).join("")}</div>`;
 }
 // expenses and income tabs open on month cards; a card opens that month's list
 async function moCards(kind) {
@@ -721,6 +723,7 @@ async function viewMonth(mo) {
   if (!sum.ok || !ex.ok || !inc.ok) { $("#mBody").innerHTML = `<div class="empty">${esc(sum.error || ex.error || inc.error)}</div>`; return; }
   S.expRows = ex.rows; S.incRows = inc.rows;
   const incCat = {}; inc.rows.filter((x) => x.status === "paid").forEach((x) => { const k = x.categoryId || "-"; incCat[k] = (incCat[k] || 0) + x.amount; });
+  if (sum.peaceShift) { incCat.i_garden = (incCat.i_garden || 0) + sum.peaceShift; incCat.i_peace = (incCat.i_peace || 0) - sum.peaceShift; }
   const kpis = `<div class="kpis">
     <div class="kpi"><span>${L("الدخل", "Income")}</span><b>${sar(sum.income)}</b><small class="hint">${L(`${inc.rows.length} طلب`, `${inc.rows.length} orders`)}</small>${brandShare(Object.fromEntries(Object.entries(sum.byBrand || {}).filter(([k]) => k !== "darak" && k !== "-").map(([k, v]) => [k, { income: v, visits: 0 }])), "income")}</div>
     <div class="kpi"><span>${L("المصروفات", "Expenses")}</span><b>${sar(sum.spent)}</b><small class="hint">${L(`${ex.rows.filter((x) => x.status === "approved").length} مستند`, `${ex.rows.filter((x) => x.status === "approved").length} documents`)}</small></div>
