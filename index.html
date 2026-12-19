@@ -867,18 +867,35 @@ async function viewOrders() {
   };
   const scope = S.scope, kept = keptView("orders:" + scope);
   if (kept) drawOrders(kept);
-  const r = await api("visits.list", { scope });
+  const r = scope === "closed" ? await closedOrders() : await api("visits.list", { scope });
   if (S.tab !== "orders" || S.scope !== scope || !$("#list")) return;
   if (!r.ok) { if (!kept) $("#list").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   keepView("orders:" + scope, r.visits);
   drawOrders(r.visits);
+}
+// every completed or cancelled order, the old history included: the latest closed ones (purchases have no date) plus each
+// two months since the first order, read in one round trip per six calls; newest first
+async function closedOrders() {
+  const calls = [{ op: "visits.list", scope: "closed" }], end = today();
+  for (let m = "2026-05-01"; m <= end; m = addDays(addDays(m, 62).slice(0, 7) + "-01", 0)) {
+    const to = addDays(addDays(m, 62).slice(0, 7) + "-01", -1);
+    calls.push({ op: "visits.list", from: m, to: to < end ? to : end });
+  }
+  const out = [];
+  for (let i = 0; i < calls.length; i += 6) out.push(...(await batch(calls.slice(i, i + 6))));
+  const bad = out.find((x) => !x || !x.ok);
+  if (bad) return bad || { ok: false, error: L("تعذر التحميل", "Unable to load") };
+  const by = new Map();
+  for (const x of out) for (const v of x.visits || []) if (["done", "cancelled"].includes(v.status)) by.set(v.id, v);
+  const visits = [...by.values()].sort((a, b) => ((b.date || b.updated.slice(0, 10)) > (a.date || a.updated.slice(0, 10)) ? 1 : (b.date || b.updated.slice(0, 10)) < (a.date || a.updated.slice(0, 10)) ? -1 : (b.time || "") > (a.time || "") ? 1 : -1));
+  return { ok: true, visits };
 }
 function drawOrders(visits) {
   const r = { visits };
   S.visits = r.visits;
   if (!r.visits.length) return ($("#list").innerHTML = `<div class="list"><div class="empty"><b>${S.scope === "open" ? L("لا توجد طلبات مفتوحة", "No open orders") : L("لا توجد طلبات منتهية", "No completed orders")}</b>${S.scope === "open" ? L("الطلب الجديد من الواتساب يظهر هنا، أو أضف طلباً يدوياً من «طلب جديد».", "New orders from WhatsApp appear here. You can also add one manually via “New order”.") : ""}</div></div>`);
   const groups = new Map();
-  for (const x of r.visits) { const k = S.scope === "open" ? x.date : x.updated.slice(0, 10); (groups.get(k) || groups.set(k, []).get(k)).push(x); }
+  for (const x of r.visits) { const k = S.scope === "open" ? x.date : x.date || x.updated.slice(0, 10); (groups.get(k) || groups.set(k, []).get(k)).push(x); }
   $("#list").innerHTML = [...groups].map(([d, xs]) => `<div class="day">${esc(dayLabel(d))}</div><div class="list">${xs.map(rowVisit).join("")}</div>`).join("");
 }
 // brands: Darak is the home brand; an order or product of another brand carries that brand's name
