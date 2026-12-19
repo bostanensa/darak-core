@@ -47,6 +47,7 @@ main{max-width:980px;margin:0 auto;padding:18px 16px 110px;min-height:60vh}
 .bar h2{font-size:20px;font-weight:600;margin:0;margin-inline-end:auto}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .cgl{font-size:12px;color:var(--muted);margin:10px 0 6px}
+.isub{padding:10px 16px 6px;margin:0}.isub .sw{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:middle}
 .sic{width:38px;height:38px;flex:none;background:#fff;border-radius:9px;padding:3px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
 .sname{display:flex;align-items:center;gap:10px}
 .ich{padding:4px;line-height:0;border-radius:12px}
@@ -175,9 +176,9 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const EN = (() => { try { return localStorage.getItem("darak_ops_lang") === "en"; } catch { return false; } })();
 const L = (ar, en) => (EN ? en : ar);
 // the chart of accounts: a category's group is the tens of its sort. Expense: what the money bought; the section says which department it serves.
-// Income: one category per department, named as the department.
+// Income: main sources (the departments) with their sub-sources under them, e.g. the garden: visits, irrigation, pest control.
 const GRP = { expense: { 1: ["تكلفة الخدمات", "Service cost"], 2: ["التشغيل", "Operations"], 3: ["الموارد البشرية", "People"], 4: ["الإدارية والتقنية", "Admin and tech"], 5: ["الأصول", "Assets"] },
-  income: { 1: ["الخدمات", "Services"], 2: ["الباقات", "Packages"], 3: ["المبيعات", "Sales"] } };
+  income: { 1: ["🌿 الحديقة", "🌿 Garden"], 2: ["❄️ التكييف", "❄️ A/C"], 3: ["🔥 السخان", "🔥 Water heaters"], 4: ["🔧 صيانة المنزل", "🔧 Home maintenance"], 5: ["🚪 عوازل الأبواب", "🚪 Door seals"], 6: ["🛡️ باقات راحة البال", "🛡️ Peace of Mind"], 7: ["🛒 المبيعات", "🛒 Sales"] } };
 const grpOf = (c) => Math.floor((Number(c.sort) || 0) / 10);
 const grpName = (kind, g) => { const x = GRP[kind]?.[g]; return x ? L(x[0], x[1]) : L("أخرى", "Other"); };
 const byGrp = (cs) => { const m = new Map(); for (const c of [...cs].sort((a, b) => (a.sort || 0) - (b.sort || 0))) { const g = grpOf(c); (m.get(g) || m.set(g, []).get(g)).push(c); } return [...m]; };
@@ -1049,8 +1050,8 @@ const brandName = (id) => S.brands.find((b) => b.id === id)?.name || id;
 // another brand's share (Bostanen), already inside the totals: "منها بستانين: 478 ر.س · 2 زيارة"
 const brandShare = (brands, what = "both") => Object.entries(brands || {}).filter(([, b]) => (what !== "visits" && b.income) || (what !== "income" && b.visits))
   .map(([id, b]) => `<div class="bshare">${L(`منها ${esc(brandName(id))}:`, `Of which ${esc(brandName(id))}:`)} ${[what !== "visits" && b.income ? `<bdi class="num">${k0(b.income)}</bdi> ${L("ر.س", "SAR")}` : "", what !== "income" && b.visits ? L(`<bdi class="num">${b.visits}</bdi> زيارة`, `<bdi class="num">${b.visits}</bdi> visits`) : ""].filter(Boolean).join(" · ")}</div>`).join("");
-function incRow(x) {
-  return `<button class="row" data-inc="${x.id}"><span class="who">${esc(x.categoryId ? catName(x.categoryId) : x.customer || L("دخل", "Income"))} <span class="pill ${x.source === "manual" ? "off" : "sky"}">${SRC[x.source]?.() || x.source}</span>${x.status === "refunded" ? ` <span class="pill bad">${L("مسترجع", "Refunded")}</span>` : ""}</span>
+function incRow(x, inCat = false) {
+  return `<button class="row" data-inc="${x.id}"><span class="who">${inCat ? dayLabel(x.date) : esc(x.categoryId ? catName(x.categoryId) : x.customer || L("دخل", "Income"))} <span class="pill ${x.source === "manual" ? "off" : "sky"}">${SRC[x.source]?.() || x.source}</span>${x.status === "refunded" ? ` <span class="pill bad">${L("مسترجع", "Refunded")}</span>` : ""}</span>
     <span class="amt">${sar(x.amount)}<small class="hint">${x.ref ? `<bdi class="num">${esc(x.ref)}</bdi>` : ""}</small></span><span class="sub">${esc(brandName(x.brandId))}${x.customer ? " · " + esc(x.customer) : ""}${x.note ? " · " + esc(x.note) : ""}</span></button>`;
 }
 function incOpen(id) {
@@ -1075,10 +1076,16 @@ async function viewInc() {
   if (!r.ok) { $("#iBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   S.incRows = r.rows;
   if (!r.rows.length) { $("#iBody").innerHTML = `<div class="empty">${L("ما فيه دخل في هذا الشهر", "No income this month")}</div>`; return; }
-  const byDay = {};
-  for (const x of r.rows) (byDay[x.date] ??= []).push(x);
-  $("#iBody").innerHTML = Object.entries(byDay).map(([d, rows]) => `<div class="day"><span>${dayLabel(d)}</span><span>${sar(rows.filter((x) => x.status === "paid").reduce((s, x) => s + x.amount, 0))}</span></div>
-    <div class="list">${rows.map(incRow).join("")}</div>`).join("");
+  // a month opens by main source, as the expenses open by category: each with its count and total, its sub-sources inside
+  const paid = (rows) => rows.filter((x) => x.status === "paid").reduce((t, x) => t + x.amount, 0);
+  const byMain = {};
+  for (const x of r.rows) { const c = catOf(x.categoryId); const g = c ? String(grpOf(c)) : "-"; ((byMain[g] ??= {})[c ? c.id : "-"] ??= []).push(x); }
+  const open = S.incGrpOpen || "";
+  $("#iBody").innerHTML = Object.entries(byMain).map(([g, subs]) => [g, subs, Object.values(subs).flat()]).sort((a, b) => paid(b[2]) - paid(a[2])).map(([g, subs, all]) => `<details class="card catg" data-ig="${esc(g)}" ${open === g ? "open" : ""}><summary><span class="nm">${esc(g === "-" ? L("بدون بند", "No category") : grpName("income", Number(g)))}</span>
+      <span class="hint"><bdi class="num">${all.length}</bdi> ${L("حركة", "entries")}</span><b>${sar(paid(all))}</b></summary>
+      ${Object.entries(subs).sort((a, b) => (catOf(a[0])?.sort || 99) - (catOf(b[0])?.sort || 99)).map(([k, rows]) => `${Object.keys(subs).length > 1 || g !== "-" ? `<div class="day isub"><span><i class="sw" style="background:${catColor(k)}"></i> ${esc(k === "-" ? L("بدون بند", "No category") : catName(k))} · <bdi class="num">${rows.length}</bdi></span><span>${sar(paid(rows))}</span></div>` : ""}
+      <div class="list">${rows.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).map((x) => incRow(x, true)).join("")}</div>`).join("")}</details>`).join("");
+  $("#iBody").querySelectorAll("details").forEach((dt) => dt.addEventListener("toggle", () => { if (dt.open) S.incGrpOpen = dt.dataset.ig; }));
   $("#iBody").onclick = (e) => { const b = e.target.closest("[data-inc]"); if (b) incOpen(b.dataset.inc); };
 }
 function incForm(x = null) {
