@@ -181,13 +181,56 @@ async function call(url, op, args = {}) {
   if (r.status === 401) { gate(!!token); return { ok: false, error: "" }; }
   return r.json().catch(() => ({ ok: false, error: L("رد غير مفهوم من الخادم", "The server returned an unexpected response") }));
 }
-const api = (op, args) => call(API, op, args);
+// the screen opens on the last figures this device saw (kept in localStorage per request), and the fresh ones replace them
+// as soon as they arrive. A change saved here (any other request) drops the kept figures, so nothing old is shown after it.
+const READS = new Set(["boot", "months", "summary", "exp.list", "inc.list", "custody.list", "customers.top", "products.list", "stock.list", "stock.item", "garden.avg", "visits.costed", "visits.day", "visit.fin"]);
+const CK = "darak_fin_c1:";
+const kept = (k) => { try { return JSON.parse(localStorage.getItem(CK + k) || "null"); } catch { return null; } };
+const keep = (k, v) => { try { localStorage.setItem(CK + k, JSON.stringify(v)); } catch { /* full or blocked: the screen still works, just without the saved copy */ } };
+const forget = () => { try { Object.keys(localStorage).filter((k) => k.startsWith(CK)).forEach((k) => localStorage.removeItem(k)); } catch { /* nothing kept */ } };
+const live = new Map(); // fresh answers this visit, by request
+const ON_FRESH = {};
+let redrawT = 0;
+const viewKey = () => [S.tab, S.month, S.expMo, S.incMo, expFilter].join("|");
+async function fetchKeep(op, args, k) {
+  const r = await call(API, op, args);
+  if (r.ok) { live.set(k, { r, at: Date.now() }); keep(k, r); }
+  return r;
+}
+async function api(op, args = {}) {
+  if (op === "exp.photo") return call(API, op, args); // a short-lived photo link: never kept
+  if (!READS.has(op)) {
+    const r = await call(API, op, args);
+    if (r.ok) { live.clear(); forget(); S.monthsCache = null; }
+    return r;
+  }
+  const k = op + JSON.stringify(args);
+  const l = live.get(k);
+  if (l && Date.now() - l.at < 60000) return l.r;
+  const old = kept(k);
+  if (!old) return fetchKeep(op, args, k);
+  // show the kept copy now; when the fresh one differs, redraw the same screen (never over an open form)
+  const at = viewKey();
+  fetchKeep(op, args, k).then((r) => {
+    if (!r.ok || JSON.stringify(r) === JSON.stringify(old)) return;
+    if (ON_FRESH[op]) ON_FRESH[op](r, args);
+    if (op === "months") S.monthsCache = null;
+    clearTimeout(redrawT);
+    redrawT = setTimeout(() => {
+      if (document.querySelector("dialog[open]") || viewKey() !== at || !$("#main")) return;
+      const y = scrollY;
+      Promise.resolve(draw()).then(() => scrollTo(0, y));
+    }, 120);
+  });
+  return old;
+}
 function toast(t) { const el = $("#toast"); el.innerHTML = `<div>${esc(t)}</div>`; clearTimeout(toast.t); toast.t = setTimeout(() => (el.innerHTML = ""), 2600); }
 
 // ---------- sign-in: the platform's Google sign-in; fin itself checks the email is on its own list ----------
 function gate(expired) {
   // the stored session is shared with operations: it is left in place, so a refusal here does not sign anyone out of operations
   token = "";
+  live.clear(); forget(); // no figures stay on the device for whoever signs in next
   $("#app").innerHTML = `<div class="gate"><b>${L("دارك", "Darak")}</b><span>${L("المالية", "Finance")}</span>
     <p>${expired ? L("سجّل دخولك بحساب مسموح له بالمالية.", "Please sign in with an account allowed to use Finance.") : L("مساحة المالية", "Finance workspace")}</p>
     <div id="gsi" style="display:flex;justify-content:center;margin:18px 0 6px"></div><p id="gsiMsg" class="hint"></p></div>`;
@@ -251,7 +294,10 @@ function shell() {
   $("#fab").onclick = () => expForm();
   draw();
 }
-function draw() { ({ months: () => (S.month === "garden" ? viewGarden() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, top: viewTop, prod: viewProd, stock: viewStock, set: viewSet })[S.tab](); }
+function draw() {
+  try { localStorage.setItem("darak_fin_view", JSON.stringify({ tab: S.tab, month: S.month, expMo: S.expMo, incMo: S.incMo, f: expFilter })); } catch { /* not kept */ }
+  return ({ months: () => (S.month === "garden" ? viewGarden() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, top: viewTop, prod: viewProd, stock: viewStock, set: viewSet })[S.tab]();
+}
 // ---------- customers: who has paid the most (Salla up to 18/12/2026, then every paid order on the platform) ----------
 async function viewTop() {
   const m = $("#main");
@@ -876,21 +922,31 @@ function itemForm(i = null) {
 }
 
 // ---------- start ----------
+const applyBoot = (b) => Object.assign(S, { cats: b.cats, items: b.items, teams: b.teams, sections: b.sections, brands: b.brands, balances: b.balances, today: b.today });
+function applyPending(p) {
+  const before = pendingCount;
+  pendingCount = p.ok ? p.rows.length : 0;
+  if (before !== pendingCount && $(".tabs")) { const t = $(".tabs [data-tab=exp]"); if (t) t.innerHTML = `${L("المصروفات", "Expenses")}${pendingCount ? `<span class="dot num">${pendingCount}</span>` : ""}`; }
+}
+ON_FRESH.boot = (b) => applyBoot(b);
+ON_FRESH["exp.list"] = (p, a) => { if (a.status === "pending") applyPending(p); };
 async function refreshBoot() {
   S.monthsCache = null;
   const [b, p] = await Promise.all([api("boot"), api("exp.list", { status: "pending" })]);
   if (!b.ok) return false;
-  Object.assign(S, { cats: b.cats, items: b.items, teams: b.teams, sections: b.sections, brands: b.brands, balances: b.balances, today: b.today });
-  const before = pendingCount;
-  pendingCount = p.ok ? p.rows.length : 0;
-  if (before !== pendingCount && $(".tabs")) { const t = $(".tabs [data-tab=exp]"); if (t) t.innerHTML = `${L("المصروفات", "Expenses")}${pendingCount ? `<span class="dot num">${pendingCount}</span>` : ""}`; }
+  applyBoot(b);
+  applyPending(p);
   return true;
 }
 (async () => {
   if (!token) return gate(false);
   $("#app").innerHTML = `<main>${skel(4)}</main>`;
   if (await refreshBoot()) {
-    if (pendingCount) S.tab = "exp", expFilter = "pending";
+    // back on the screen this device was on last; with nothing saved, the expenses awaiting approval come first as before
+    let v = null;
+    try { v = JSON.parse(localStorage.getItem("darak_fin_view") || "null"); } catch { /* none */ }
+    if (v && ["months", "exp", "cust", "inc", "top", "prod", "stock", "set"].includes(v.tab)) Object.assign(S, { tab: v.tab, month: v.month || "", expMo: v.expMo || "", incMo: v.incMo || "" }), (expFilter = v.f === "pending" ? "pending" : "all");
+    else if (pendingCount) S.tab = "exp", expFilter = "pending";
     shell();
   } else if (token) $("#app").innerHTML = `<div class="empty">${L("تعذر التحميل. حدّث الصفحة.", "Unable to load. Please refresh the page.")}</div>`;
 })();
