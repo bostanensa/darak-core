@@ -183,7 +183,7 @@ async function call(url, op, args = {}) {
 }
 // the screen opens on the last figures this device saw (kept in localStorage per request), and the fresh ones replace them
 // as soon as they arrive. A change saved here (any other request) drops the kept figures, so nothing old is shown after it.
-const READS = new Set(["boot", "months", "summary", "exp.list", "inc.list", "custody.list", "customers.top", "assets.list", "products.list", "stock.list", "stock.item", "garden.avg", "visits.costed", "visits.day", "visit.fin"]);
+const READS = new Set(["boot", "months", "summary", "exp.list", "inc.list", "custody.list", "customers.top", "assets.list", "hr.list", "products.list", "stock.list", "stock.item", "garden.avg", "visits.costed", "visits.day", "visit.fin"]);
 const CK = "darak_fin_c1:";
 const kept = (k) => { try { return JSON.parse(localStorage.getItem(CK + k) || "null"); } catch { return null; } };
 const keep = (k, v) => { try { localStorage.setItem(CK + k, JSON.stringify(v)); } catch { /* full or blocked: the screen still works, just without the saved copy */ } };
@@ -254,7 +254,7 @@ function gate(expired) {
 }
 
 // ---------- helpers ----------
-const S = { cats: [], items: [], assets: [], teams: [], sections: [], brands: [], balances: [], tab: "months", month: "", expMo: "", incMo: "", today: "" };
+const S = { cats: [], items: [], assets: [], people: [], teams: [], sections: [], brands: [], balances: [], tab: "months", month: "", expMo: "", incMo: "", today: "" };
 const digits = (v) => String(v ?? "").replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/٫/g, ".").replace(/[,،\s]/g, "");
 const dark = () => document.documentElement.dataset.theme === "dark";
 const n2 = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -277,7 +277,7 @@ const skel = (n = 3) => Array.from({ length: n }, () => `<div class="skel"></div
 // ---------- shell ----------
 let pendingCount = 0;
 function shell() {
-  const tabs = [["months", L("الشهور", "Months")], ["exp", L("المصروفات", "Expenses")], ["cust", L("العهد", "Custody")], ["inc", L("الدخل", "Income")], ["top", L("العملاء", "Customers")], ["prod", L("المنتجات", "Products")], ["stock", L("المخزون", "Stock")], ["assets", L("الأصول", "Assets")], ["set", L("الإعدادات", "Settings")]];
+  const tabs = [["months", L("الشهور", "Months")], ["exp", L("المصروفات", "Expenses")], ["cust", L("العهد", "Custody")], ["inc", L("الدخل", "Income")], ["top", L("العملاء", "Customers")], ["prod", L("المنتجات", "Products")], ["stock", L("المخزون", "Stock")], ["assets", L("الأصول", "Assets")], ["hr", L("الموظفين", "Staff")], ["set", L("الإعدادات", "Settings")]];
   $("#app").innerHTML = `<header class="top"><div class="brand"><b>${L("دارك", "Darak")}</b><span>${L("المالية", "Finance")}</span>
     <div class="tools"><a href="/">${L("العمليات", "Operations")}</a><button id="thm" aria-label="${dark() ? L("الوضع الفاتح", "Light mode") : L("الوضع الليلي", "Dark mode")}" title="${dark() ? L("الوضع الفاتح", "Light mode") : L("الوضع الليلي", "Dark mode")}">${dark() ? "☀️" : "🌙"}</button><button id="lang">${EN ? "عربي" : "English"}</button></div></div>
     <nav class="tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${t}${k === "exp" && pendingCount ? `<span class="dot num">${pendingCount}</span>` : ""}</button>`).join("")}</nav></header>
@@ -296,7 +296,7 @@ function shell() {
 }
 function draw() {
   try { localStorage.setItem("darak_fin_view", JSON.stringify({ tab: S.tab, month: S.month, expMo: S.expMo, incMo: S.incMo, f: expFilter })); } catch { /* not kept */ }
-  return ({ months: () => (S.month === "garden" ? viewGarden() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, top: viewTop, prod: viewProd, stock: viewStock, assets: viewAssets, set: viewSet })[S.tab]();
+  return ({ months: () => (S.month === "garden" ? viewGarden() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, top: viewTop, prod: viewProd, stock: viewStock, assets: viewAssets, hr: viewHr, set: viewSet })[S.tab]();
 }
 // ---------- customers: who has paid the most (Salla up to 18/12/2026, then every paid order on the platform) ----------
 async function viewTop() {
@@ -353,7 +353,7 @@ function prodForm(p) {
 
 // ---------- stock: what was bought and is held; purchases come in, what is used goes out ----------
 // ---------- operating assets ----------
-const AKINDS = [["equip", L("معدات", "Equipment")], ["hand", L("عدة يدوية", "Hand tools")], ["device", L("أجهزة", "Devices")], ["vehicle", L("سيارات", "Vehicles")]];
+const AKINDS = [["equip", L("معدات تشغيلية", "Operating equipment")], ["hand", L("عدة يدوية", "Hand tools")], ["vehicle", L("سيارات", "Vehicles")], ["admin", L("أصول إدارية", "Administrative assets")], ["tech", L("أصول تقنية", "Technology assets")]];
 const akName = (k) => (AKINDS.find((x) => x[0] === k) || AKINDS[0])[1];
 // what the asset's record says about the way it is run: past its life, out early, or costly to keep
 function aSignal(x) {
@@ -372,7 +372,11 @@ async function viewAssets() {
   S.assetRows = r.rows;
   const on = r.rows.filter((x) => x.status === "active");
   const tCost = on.reduce((t, x) => t + x.cost, 0), tBook = on.reduce((t, x) => t + x.book, 0), tMaint = r.rows.reduce((t, x) => t + x.maint, 0);
-  const f = r.fixed, fixedRows = [[L("إهلاك الأصول", "Asset depreciation"), f.dep], [L("الأجور · متوسط 3 شهور", "Wages · 3-month average"), f.wages], [L("السكن · متوسط 3 شهور", "Housing · 3-month average"), f.housing], ...f.recur.map((x) => [x.name, x.amount])].filter((x) => x[1]);
+  const f = r.fixed, fixedRows = [[L("إهلاك الأصول التشغيلية", "Operating asset depreciation"), f.dep], [L("إهلاك الأصول الإدارية والتقنية", "Administrative and technology depreciation"), f.depAdmin],
+    f.payroll ? [L("الرواتب", "Salaries"), f.payroll] : [L("الموارد البشرية · متوسط 3 شهور", "Human resources · 3-month average"), f.wages], [L("السكن · متوسط 3 شهور", "Housing · 3-month average"), f.housing], ...f.recur.map((x) => [x.name, x.amount])].filter((x) => x[1]);
+  const tc = r.tech, tech = `<div class="card"><h3>${L("التقنية", "Technology")}</h3>${tc.recur.map((x) => `<div class="hrow"><div class="nm">${esc(x.name)}</div><div class="hint">${L("متكرر", "Repeats")}</div><div class="val">${sar(x.amount)}</div></div>`).join("")}
+    <div class="hrow"><div class="nm">${L("الاشتراكات التقنية", "Tech subscriptions")}</div><div class="hint">${L("متوسط 3 شهور", "3-month average")}</div><div class="val">${sar(tc.techAvg)}</div></div>
+    <div class="hrow"><div class="nm">${L("سلة ورسوم الدفع", "Salla and payment fees")}</div><div class="hint">${tc.subsPct != null ? `<bdi class="num">${tc.subsPct}%</bdi> ${L("من الدخل", "of income")}` : ""}</div><div class="val">${sar(tc.subsAvg)}</div></div></div>`;
   const fixedTot = fixedRows.reduce((t, x) => t + x[1], 0);
   const kpis = `<div class="kpis"><div class="kpi"><span>${L("قيمة الشراء", "Purchase value")}</span><b>${sar(tCost)}</b><small class="hint">${L(`${on.length} أصل شغال`, `${on.length} in service`)}</small></div>
     <div class="kpi"><span>${L("القيمة الحالية", "Book value")}</span><b>${sar(tBook)}</b></div>
@@ -389,7 +393,7 @@ async function viewAssets() {
     <div class="list">${xs.map((x) => `<button class="row" data-as="${x.id}"><span class="who">${esc(x.name)} ${aSignal(x)}</span>
       <span class="amt">${sar(x.monthly)}<small class="hint">${L("الحالية", "Now")} ${sar(x.book)}</small></span>
       <span class="sub">${sar(x.cost)} · <bdi class="num">${x.used}/${x.life}</bdi> ${L("شهر", "months")}${x.maint ? ` · ${L("صيانة", "Upkeep")} ${sar(x.maint)}` : ""}</span></button>`).join("")}</div></details>`).join("");
-  $("#aBody").innerHTML = kpis + `<div class="two-col"><div>${list || `<div class="list"><div class="empty">${L("ما فيه أصول", "No assets")}</div></div>`}</div><div>${fixed}${est}${rate}</div></div>`;
+  $("#aBody").innerHTML = kpis + `<div class="two-col"><div>${list || `<div class="list"><div class="empty">${L("ما فيه أصول", "No assets")}</div></div>`}</div><div>${fixed}${tech}${est}${rate}</div></div>`;
   const calc = () => {
     const c = Number(digits($("#eC").value)), p = Number(digits($("#eR").value)), o = $("#eOut").querySelectorAll("b");
     const ok = c > 0 && p > 0 && p <= 100, mo = ok ? (c * p) / 100 : 0;
@@ -425,7 +429,7 @@ function assetForm(x = null) {
   d.showModal();
   const ro = () => ($("#roBox").hidden = $("#stt").value !== "retired");
   ro(); $("#stt").onchange = ro;
-  $("#kd").onchange = () => { if (!x) $("#gd").checked = !["device", "vehicle"].includes($("#kd").value); };
+  $("#kd").onchange = () => { if (!x) $("#gd").checked = !["admin", "tech"].includes($("#kd").value); };
   $("#cx").onclick = () => d.close();
   const done = async (msg) => { d.close(); toast(msg); S.monthsCache = null; await refreshBoot(); if (S.tab === "assets") viewAssets(); };
   if ($("#dl")) $("#dl").onclick = async () => {
@@ -440,6 +444,70 @@ function assetForm(x = null) {
       expenseNo: digits($("#en").value), garden: $("#gd").checked, status: $("#stt").value, retiredOn: $("#ro").value, note: $("#nt").value };
     $("#sv").disabled = true;
     const q = await api("assets.save", body);
+    $("#sv").disabled = false;
+    if (!q.ok) { $("#er").textContent = q.error; return; }
+    done(L("انحفظ", "Saved"));
+  };
+}
+// ---------- human resources ----------
+async function viewHr() {
+  const m = $("#main");
+  m.innerHTML = `<div class="bar"><h2>${L("الموظفين", "Staff")}</h2><button class="btn ghost" id="addHr">+ ${L("موظف", "Person")}</button></div><div id="hBody">${skel(4)}</div>`;
+  const r = await api("hr.list");
+  if (S.tab !== "hr") return;
+  if (!r.ok) { $("#hBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  S.hrRows = r.rows; S.hrWorkers = r.workers;
+  $("#addHr").onclick = () => hrForm();
+  const on = r.rows.filter((x) => x.active);
+  const where = (x) => x.teams.length ? `<span class="pill">${x.teams.map((t) => esc(t.name) + (t.leader ? ` · ${L("قائد", "lead")}` : "")).join("، ")}</span>` : x.workerId ? `<span class="pill wait">${L("مو في فريق", "In no team")}</span>` : `<span class="pill wait">${L("مو في العمليات", "Not in operations")}</span>`;
+  const free = r.workers.filter((w) => w.active && !w.linked);
+  $("#hBody").innerHTML = `<div class="kpis"><div class="kpi"><span>${L("على رأس العمل", "Working")}</span><b>${k0(on.length)}</b></div><div class="kpi"><span>${L("الرواتب بالشهر", "Salaries a month")}</span><b>${sar(on.reduce((t, x) => t + x.salary, 0))}</b></div></div>
+    <div class="list">${r.rows.map((x) => `<button class="row" data-hr="${x.id}"><span class="who">${esc(x.name)} ${x.active ? where(x) : `<span class="pill">${L("منتهي", "Left")}</span>`}</span>
+      <span class="amt">${sar(x.salary)}<small class="hint">${x.cashPart ? `${L("كاش", "Cash")} ${n2(x.cashPart)}` : "&nbsp;"}</small></span>
+      <span class="sub">${esc(x.title || "—")}${x.sectionId ? ` · ${esc(secName(x.sectionId))}` : ""}${x.startOn ? ` · ${L("من", "from")} ${dayLabel(x.startOn)}` : ""}</span></button>`).join("") || `<div class="empty">${L("ما فيه موظفين", "No one yet")}</div>`}</div>
+    ${free.length ? `<div class="card" style="margin-top:14px"><h3>${L("في العمليات بدون راتب", "In operations with no salary")}</h3>${free.map((w) => `<div class="hrow"><div class="nm">${esc(w.name)}</div><div class="hint">${w.teams.map((t) => esc(t.name)).join("، ") || "—"}</div><div class="val"><button class="btn quiet" data-hrw="${w.id}">+ ${L("راتب", "Salary")}</button></div></div>`).join("")}</div>` : ""}`;
+  $("#hBody").onclick = (e) => {
+    const b = e.target.closest("[data-hr]"); if (b) return hrForm(S.hrRows.find((x) => x.id === b.dataset.hr));
+    const w = e.target.closest("[data-hrw]"); if (w) return hrForm(null, w.dataset.hrw);
+  };
+}
+function hrForm(x = null, workerId = "") {
+  const d = $("#dlg");
+  const wid = x?.workerId || workerId;
+  const ws = S.hrWorkers.filter((w) => w.id === wid || (w.active && !w.linked));
+  d.innerHTML = `<form class="dlg" id="hf"><h3>${x ? esc(x.name) : L("موظف جديد", "New person")}</h3>
+    <label class="f"><span>${L("من العمليات", "From operations")}</span><select id="wk"><option value="">${L("بدون (مثل الحارس)", "None (e.g. the guard)")}</option>${ws.map((w) => `<option value="${w.id}" ${w.id === wid ? "selected" : ""}>${esc(w.name)}${w.phone ? ` · ${esc(w.phone)}` : ""}</option>`).join("")}</select></label>
+    <label class="f"><span>${L("الاسم", "Name")}</span><input id="nm" maxlength="120" value="${esc(x?.name || "")}"></label>
+    <div class="two"><label class="f"><span>${L("المسمى", "Position")}</span><input id="tt" maxlength="80" value="${esc(x?.title || "")}"></label>
+      <label class="f"><span>${L("القسم", "Department")}</span><select id="sec"><option value="">${L("عام", "General")}</option>${S.sections.filter((s) => s.active || s.id === x?.sectionId).map((s) => `<option value="${s.id}" ${(x ? x.sectionId : "garden") === s.id ? "selected" : ""}>${esc(secName(s.id))}</option>`).join("")}</select></label></div>
+    <div class="two"><label class="f"><span>${L("الراتب الشهري", "Monthly salary")}</span><input class="num" id="sl" inputmode="decimal" value="${x?.salary ?? ""}"></label>
+      <label class="f"><span>${L("منه كاش", "Of it in cash")}</span><input class="num" id="cp" inputmode="decimal" value="${x?.cashPart || ""}"></label></div>
+    <div class="two"><label class="f"><span>${L("تاريخ البداية", "Started on")}</span><input type="date" id="so" max="${S.today}" value="${x?.startOn || ""}"></label>
+      <label class="f"><span>${L("الحالة", "Status")}</span><select id="ac"><option value="1">${L("على رأس العمل", "Working")}</option><option value="0" ${x && !x.active ? "selected" : ""}>${L("منتهي", "Left")}</option></select></label></div>
+    <label class="f" id="eoBox"><span>${L("تاريخ النهاية", "Left on")}</span><input type="date" id="eo" max="${S.today}" value="${x?.endOn || S.today}"></label>
+    <label class="f"><span>${L("ملاحظة", "Note")}</span><input id="nt" maxlength="600" value="${esc(x?.note || "")}"></label>
+    ${x?.pays?.length ? `<details class="card" style="margin:0 0 12px"><summary><b>${L("الرواتب المسجلة", "Salaries recorded")}</b> · ${sar(x.paid)}</summary><div class="list" style="margin-top:8px">${x.pays.map((y) => `<div class="row"><span class="who">${dayLabel(y.date)}</span><span class="amt">${sar(y.amount)}</span><span class="sub"><bdi class="num">${esc(y.ref)}</bdi>${y.status === "pending" ? ` · ${L("بانتظار اعتمادك", "Awaiting approval")}` : ""}</span></div>`).join("")}</div></details>` : ""}
+    <p class="err" id="er"></p>
+    <div class="acts"><button class="btn" id="sv">${L("حفظ", "Save")}</button><button type="button" class="btn quiet grow" id="cx">${L("إلغاء", "Cancel")}</button>${x ? `<button type="button" class="btn danger" id="dl">${L("حذف", "Delete")}</button>` : ""}</div></form>`;
+  d.showModal();
+  const eo = () => ($("#eoBox").hidden = $("#ac").value === "1");
+  eo(); $("#ac").onchange = eo;
+  $("#wk").onchange = () => { const w = S.hrWorkers.find((y) => y.id === $("#wk").value); if (w && !$("#nm").value) $("#nm").value = w.name; };
+  if (!x && wid) $("#wk").onchange();
+  $("#cx").onclick = () => d.close();
+  const done = async (msg) => { d.close(); toast(msg); S.monthsCache = null; await refreshBoot(); if (S.tab === "hr") viewHr(); };
+  if ($("#dl")) $("#dl").onclick = async () => {
+    if (!confirm(L("تحذف هذا السجل؟ الرواتب المسجلة تبقى في المصروفات", "Delete this record? Recorded salaries stay in expenses"))) return;
+    const q = await api("hr.delete", { id: x.id });
+    if (!q.ok) return toast(q.error);
+    done(L("انحذف", "Deleted"));
+  };
+  $("#hf").onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { id: x?.id, workerId: $("#wk").value, name: $("#nm").value, title: $("#tt").value, sectionId: $("#sec").value, salary: digits($("#sl").value), cashPart: digits($("#cp").value),
+      startOn: $("#so").value, active: $("#ac").value === "1", endOn: $("#eo").value, note: $("#nt").value };
+    $("#sv").disabled = true;
+    const q = await api("hr.save", body);
     $("#sv").disabled = false;
     if (!q.ok) { $("#er").textContent = q.error; return; }
     done(L("انحفظ", "Saved"));
@@ -573,7 +641,11 @@ async function viewMonths() {
   const ti = r.months.reduce((t, x) => t + x.income, 0), te = r.months.reduce((t, x) => t + x.spent, 0), first = r.months.length ? r.months[r.months.length - 1].month : "";
   const all = r.months.length ? `<div class="card avgc alltime"><div class="mh"><b>${L("منذ البداية", "Since we started")}</b><span class="pill">${L(`من ${monthName(first)}`, `From ${monthName(first)}`)}</span></div>
     <div class="mstats"><div><b>${k0(ti)}</b><span>${L("الدخل", "Income")}</span></div><div><b>${k0(te)}</b><span>${L("المصروفات", "Expenses")}</span></div><div><b class="${ti - te < 0 ? "neg" : ""}">${k0(ti - te)}</b><span>${L("الصافي", "Net")}</span></div></div></div>` : "";
-  $("#mBody").innerHTML = avg + all + (r.months.length ? `<div class="mgrid">${r.months.map((x, i) => {
+  const gv = {}; r.months.forEach((x) => Object.entries(x.byGroup || {}).forEach(([k, v]) => { if (k === "-") return; const g = (gv[k] ??= { visits: 0, spent: 0 }); g.visits += v.visits || 0; g.spent += v.spent || 0; }));
+  const gk = GROUPS.map((g) => g.key).filter((k) => gv[k] && gv[k].visits);
+  const pv = gk.length ? `<details class="card"><summary><b>${L("تكلفة الزيارة", "Cost per visit")}</b> <span class="hint">· ${gk.map((k) => `${esc(groupName(k))} ${sar(gv[k].spent / gv[k].visits)}`).join(" · ")}</span></summary>
+    ${(r.closes || []).length ? `<div class="scroll" style="margin-top:10px"><table class="mt"><thead><tr><th>${L("الشهر", "Month")}</th>${gk.map((k) => `<th>${esc(groupName(k))}</th>`).join("")}</tr></thead><tbody>${r.closes.map((c) => `<tr><td>${esc(monthName(c.month))}</td>${gk.map((k) => { const v = c.byGroup?.[k]; return `<td>${v && v.visits ? sar(v.spent / v.visits) : "—"}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : ""}</details>` : "";
+  $("#mBody").innerHTML = avg + all + pv + (r.months.length ? `<div class="mgrid">${r.months.map((x, i) => {
     const net = x.income - x.spent, prev = r.months[i + 1];
     let delta = "";
     if (x.month !== cur && prev && prev.month === addDays(x.month + "-01", -1).slice(0, 7)) {
@@ -744,6 +816,7 @@ function expView(x) {
     ${x.note ? `<p>${esc(x.note)}</p>` : ""}${x.rejectReason ? `<p class="err">${esc(x.rejectReason)}</p>` : ""}
     ${/^https:\/\/drive\.google\.com\//.test(x.doc || "") ? `<p><a href="${esc(x.doc)}" target="_blank" rel="noopener">${L("فتح المستند", "Open the document")}</a></p>` : ""}
     ${x.status !== "pending" ? `<label class="f"><span>${L("البند", "Category")}</span><select id="mvCat">${S.cats.filter((c) => c.kind === "expense" && (c.active || c.id === x.categoryId)).map((c) => `<option value="${c.id}" ${c.id === x.categoryId ? "selected" : ""}>${esc(catName(c.id))}</option>`).join("")}</select></label>` : ""}
+    ${x.personId ? `<p class="hint">${L("الموظف", "Person")}: ${esc((S.people.find((p) => p.id === x.personId) || {}).name || "")}</p>` : ""}
     ${x.assetId ? `<p class="hint">${L("صيانة", "Maintenance")}: ${esc((S.assets.find((a) => a.id === x.assetId) || {}).name || "")}</p>` : ""}
     ${x.visitId ? `<p><button class="btn ghost" id="vf">${L("الزيارة: السعر والتكلفة", "The visit: price and cost")}</button></p>` : ""}
     <div id="ph"></div>
@@ -754,7 +827,7 @@ function expView(x) {
   $("#cl").onclick = () => d.close();
   if ($("#ed")) $("#ed").onclick = () => { d.close(); expForm(x); };
   if ($("#mvCat")) $("#mvCat").onchange = async (e) => {
-    const r = await api("exp.save", { id: x.id, amount: x.amount, categoryId: e.target.value, date: x.date, paidOn: x.paidOn, note: x.note, paidFrom: x.paidFrom, teamId: x.teamId, sectionId: x.sectionId, visitId: x.visitId, itemId: x.itemId, qty: x.qty, assetId: x.assetId });
+    const r = await api("exp.save", { id: x.id, amount: x.amount, categoryId: e.target.value, date: x.date, paidOn: x.paidOn, note: x.note, paidFrom: x.paidFrom, teamId: x.teamId, sectionId: x.sectionId, visitId: x.visitId, itemId: x.itemId, qty: x.qty, assetId: x.assetId, personId: x.personId });
     if (!r.ok) { toast(r.error); e.target.value = x.categoryId; return; }
     d.close(); toast(L("انتقل للبند", "Moved")); S.monthsCache = null; S.tab === "exp" ? viewExp() : draw();
   };
@@ -797,7 +870,7 @@ function expForm(x = null) {
   d.innerHTML = `<form class="dlg" id="ef"><h3>${x ? L("تعديل مصروف", "Edit expense") : L("مصروف جديد", "New expense")}</h3>
     <label class="f"><span>${L("المبلغ", "Amount")}</span><input class="big num" id="amt" inputmode="decimal" autocomplete="off" value="${x ? x.amount : ""}" required></label>
     <div class="f"><span>${L("البند", "Category")}</span><div class="chips" id="cats">${cats.map((c) => `<button type="button" class="chip" data-c="${c.id}" aria-pressed="${st.cat === c.id}">${esc(EN ? c.en || c.ar : c.ar)}</button>`).join("")}</div></div>
-    <div id="itemBox"></div>
+    <div id="itemBox"></div><div id="psnBox"></div>
     <div class="two">
       <label class="f"><span>${L("الدفع من", "Paid from")}</span><select id="from"><option value="company">${L("الشركة", "The company")}</option>${teams.map((t) => `<option value="${t.id}" ${x?.paidFrom === "custody" && x.teamId === t.id ? "selected" : ""}>${L("عهدة", "Custody")}: ${esc(t.name)}</option>`).join("")}</select></label>
       <label class="f"><span>${L("تاريخ الدفع", "Paid on")}</span><input type="date" id="pd" max="${S.today}" value="${x?.paidOn || x?.date || S.today}"></label>
@@ -821,6 +894,9 @@ function expForm(x = null) {
       <label class="f"><span>${L("الكمية", "Quantity")}</span><input id="qty" class="num" inputmode="decimal" value="${x?.qty ?? ""}"></label></div>` : "";
   };
   drawItems();
+  // a salary or daily wage can name the person it was paid to
+  const drawPsn = () => { const ps = S.people.filter((p) => p.active || p.id === x?.personId); $("#psnBox").innerHTML = st.cat === "e_wages" && ps.length ? `<label class="f"><span>${L("الموظف", "Person")}</span><select id="psn"><option value="">${L("عام (يومية وغيره)", "General (daily wages etc.)")}</option>${ps.map((p) => `<option value="${p.id}" ${x?.personId === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>` : ""; };
+  drawPsn();
   // the visits of the chosen day, to link this expense to one (its department follows the visit)
   const loadVisits = async () => {
     const r = await api("visits.day", { date: $("#dt").value });
@@ -835,7 +911,7 @@ function expForm(x = null) {
   $("#vis").onchange = () => { const o = $("#vis").selectedOptions[0]; if (o?.dataset.sec && S.sections.some((s) => s.id === o.dataset.sec)) $("#sec").value = o.dataset.sec; };
   const teamBox = () => ($("#team").closest(".f").hidden = $("#from").value !== "company");
   teamBox(); $("#from").onchange = teamBox;
-  $("#cats").onclick = (e) => { const b = e.target.closest("[data-c]"); if (!b) return; st.cat = b.dataset.c; $("#cats").querySelectorAll("[data-c]").forEach((c) => c.setAttribute("aria-pressed", c.dataset.c === st.cat)); drawItems(); if (["e_wages", "e_housing", "e_transport"].includes(st.cat) && !$("#sec").value && S.sections.some((s) => s.id === "garden")) $("#sec").value = "garden"; };
+  $("#cats").onclick = (e) => { const b = e.target.closest("[data-c]"); if (!b) return; st.cat = b.dataset.c; $("#cats").querySelectorAll("[data-c]").forEach((c) => c.setAttribute("aria-pressed", c.dataset.c === st.cat)); drawItems(); drawPsn(); if (["e_wages", "e_housing", "e_transport"].includes(st.cat) && !$("#sec").value && S.sections.some((s) => s.id === "garden")) $("#sec").value = "garden"; };
   $("#pic").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; st.photo = await shrink(f); $("#picV").innerHTML = /^data:image/.test(st.photo.data) ? `<img src="${st.photo.data}" alt="">` : "📎"; };
   $("#cx").onclick = () => d.close();
   $("#ef").onsubmit = async (e) => {
@@ -845,6 +921,7 @@ function expForm(x = null) {
       paidFrom: from === "company" ? "company" : "custody", teamId: from === "company" ? $("#team").value : from,
       itemId: $("#item")?.value || "", qty: digits($("#qty")?.value || ""), visitId: $("#vis").value };
     if ($("#ast")) body.assetId = $("#ast").value;
+    body.personId = $("#psn")?.value || "";
     if (st.photo) { body.photoData = st.photo.data; body.photoType = st.photo.type; }
     $("#sv").disabled = true;
     const r = await api("exp.save", body);
@@ -1019,7 +1096,7 @@ function itemForm(i = null) {
 }
 
 // ---------- start ----------
-const applyBoot = (b) => Object.assign(S, { cats: b.cats, items: b.items, assets: b.assets || [], teams: b.teams, sections: b.sections, brands: b.brands, balances: b.balances, today: b.today });
+const applyBoot = (b) => Object.assign(S, { cats: b.cats, items: b.items, assets: b.assets || [], people: b.people || [], teams: b.teams, sections: b.sections, brands: b.brands, balances: b.balances, today: b.today });
 function applyPending(p) {
   const before = pendingCount;
   pendingCount = p.ok ? p.rows.length : 0;
