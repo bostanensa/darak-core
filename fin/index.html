@@ -184,9 +184,11 @@ document.documentElement.dir = EN ? "ltr" : "rtl";
 let token = "";
 try { token = localStorage.getItem("darak_ops_t") || ""; } catch {}
 
+// Hindi (Arabic-Indic) and Persian digits typed anywhere are sent and saved as 0-9
+const enDigits = (v) => (typeof v === "string" ? v.replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[۰-۹]/g, (c) => "۰۱۲۳۴۵۶۷۸۹".indexOf(c)) : Array.isArray(v) ? v.map(enDigits) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enDigits(x)])) : v);
 async function call(url, op, args = {}) {
   let r;
-  try { r = await fetch(url, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ op, ...args, token }) }); }
+  try { r = await fetch(url, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ op, ...enDigits(args), token }) }); }
   catch { return { ok: false, error: L("تعذر الاتصال. تحقق من الإنترنت وحاول مرة ثانية.", "Unable to connect. Please check your connection and try again.") }; }
   if (r.status === 401) { gate(!!token); return { ok: false, error: "" }; }
   return r.json().catch(() => ({ ok: false, error: L("رد غير مفهوم من الخادم", "The server returned an unexpected response") }));
@@ -265,7 +267,7 @@ function gate(expired) {
 
 // ---------- helpers ----------
 const S = { cats: [], items: [], assets: [], people: [], teams: [], sections: [], brands: [], balances: [], tab: "months", month: "", expMo: "", incMo: "", today: "" };
-const digits = (v) => String(v ?? "").replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/٫/g, ".").replace(/[,،\s]/g, "");
+const digits = (v) => String(v ?? "").replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[۰-۹]/g, (c) => "۰۱۲۳۴۵۶۷۸۹".indexOf(c)).replace(/٫/g, ".").replace(/[,،\s]/g, "");
 const dark = () => document.documentElement.dataset.theme === "dark";
 const n2 = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const sar = (n) => `<bdi class="num">${n2(n)}</bdi> ${L("ر.س", "SAR")}`;

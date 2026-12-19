@@ -423,12 +423,14 @@ try {
   token = localStorage.getItem("darak_ops_t") || "";
 } catch { const m = location.hash.match(/t=([0-9a-f]{64})/); token = m ? m[1] : ""; }
 
+// Hindi (Arabic-Indic) and Persian digits typed anywhere are sent and saved as 0-9
+const enDigits = (v) => (typeof v === "string" ? v.replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[۰-۹]/g, (c) => "۰۱۲۳۴۵۶۷۸۹".indexOf(c)) : Array.isArray(v) ? v.map(enDigits) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enDigits(x)])) : v);
 async function api(op, args = {}) {
   let r;
   try {
     // the appointment reminder's panel has its own small function, with the same sign-in. The session goes in the body as plain text,
     // so the browser sends the request straight away instead of first asking the server's permission
-    r = await fetch(op.startsWith("remind.") || op.startsWith("auth.") || op === "visits.comms" || op === "customers.chat" ? API.replace(/\/api$/, "/remindpanel") : API, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ op, ...args, token }) });
+    r = await fetch(op.startsWith("remind.") || op.startsWith("auth.") || op === "visits.comms" || op === "customers.chat" ? API.replace(/\/api$/, "/remindpanel") : API, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ op, ...enDigits(args), token }) });
   } catch { return { ok: false, error: errEn("تعذر الاتصال. تحقق من الإنترنت وحاول مرة ثانية.") }; }
   if (r.status === 401) { gate(true); return { ok: false, error: errEn("انتهت الجلسة") }; }
   const out = await r.json().catch(() => ({ ok: false, error: L("رد غير مفهوم من الخادم", "The server returned an unexpected response") }));
@@ -506,7 +508,7 @@ function formData(form) {
     if (!el.name) continue;
     if (el.type === "checkbox") { if (el.dataset.multi) (o[el.name] ||= []), el.checked && o[el.name].push(el.value); else o[el.name] = el.checked; }
     // numbers typed with Arabic digits, the Arabic decimal mark or thousands commas are read as plain numbers, halalas kept
-    else o[el.name] = el.inputMode === "decimal" || el.inputMode === "numeric" ? String(el.value).replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[٫]/g, ".").replace(/[,،\s]/g, "") : el.value;
+    else o[el.name] = el.inputMode === "decimal" || el.inputMode === "numeric" ? String(el.value).replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[۰-۹]/g, (c) => "۰۱۲۳۴۵۶۷۸۹".indexOf(c)).replace(/[٫]/g, ".").replace(/[,،\s]/g, "") : el.value;
   }
   return o;
 }
@@ -1148,7 +1150,7 @@ function editVisit(x, preset) {
     if (r.customer && f.map && !f.map.value) f.map.value = r.customer.map_url || "";
     const info = $("#custInfo");
     if (info) {
-      const digits = f.phone.value.replace(/\D/g, "");
+      const digits = enDigits(f.phone.value).replace(/\D/g, "");
       info.hidden = digits.length < 9;
       info.innerHTML = r.customer
         ? `<b>${esc(r.customer.code || "")}</b> · ${esc(named ? r.customer.name : L("بدون اسم مسجل", "No name on record"))}${r.customer.district ? " · " + esc(r.customer.district) : ""}<br>${r.sub ? L(`اشتراك ${PLAN[r.sub.plan]}: المتبقي ${r.sub.visits_total - r.sub.visits_used} من ${r.sub.visits_total}`, `${PLAN[r.sub.plan]} subscription: ${r.sub.visits_total - r.sub.visits_used} of ${r.sub.visits_total} visits remaining`) : L("لا يوجد اشتراك ساري برصيد في هذا القسم", "No active subscription with visits remaining in this section")}${r.customer.note ? "<br>" + esc(r.customer.note) : ""}`
@@ -1180,7 +1182,7 @@ function editVisit(x, preset) {
   f.phone.onchange = checkSub;
   // look the customer up as soon as the number is complete, without waiting to leave the field
   let seek = 0;
-  f.phone.oninput = () => { clearTimeout(seek); if (f.phone.value.replace(/\D/g, "").length >= 9) seek = setTimeout(checkSub, 400); };
+  f.phone.oninput = () => { clearTimeout(seek); if (enDigits(f.phone.value).replace(/\D/g, "").length >= 9) seek = setTimeout(checkSub, 400); };
   if (!isNew || f.phone.value) checkSub();
   $("#slots").onclick = (e) => { const b = e.target.closest("[data-t]"); if (b) { f.time.value = b.dataset.t; loadSlots(); } };
 }
