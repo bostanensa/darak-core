@@ -46,6 +46,7 @@ main{max-width:980px;margin:0 auto;padding:18px 16px 110px;min-height:60vh}
 .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
 .bar h2{font-size:20px;font-weight:600;margin:0;margin-inline-end:auto}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
+.cgl{font-size:12px;color:var(--muted);margin:10px 0 6px}
 .chip{border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:6px 14px;font-size:14px}
 .chip[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
 .btn{border:1px solid var(--green);background:var(--green);color:#fff;border-radius:var(--r);padding:9px 16px;font-weight:500}
@@ -169,6 +170,15 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const EN = (() => { try { return localStorage.getItem("darak_ops_lang") === "en"; } catch { return false; } })();
 const L = (ar, en) => (EN ? en : ar);
+// the chart of accounts: a category's group is the tens of its sort. Expense: what the money bought; the section says which department it serves.
+// Income: one category per department, named as the department.
+const GRP = { expense: { 1: ["تكلفة الخدمات", "Service cost"], 2: ["التشغيل", "Operations"], 3: ["الموارد البشرية", "People"], 4: ["الإدارية والتقنية", "Admin and tech"], 5: ["الأصول", "Assets"] },
+  income: { 1: ["الخدمات", "Services"], 2: ["الباقات", "Packages"], 3: ["المبيعات", "Sales"] } };
+const grpOf = (c) => Math.floor((Number(c.sort) || 0) / 10);
+const grpName = (kind, g) => { const x = GRP[kind]?.[g]; return x ? L(x[0], x[1]) : L("أخرى", "Other"); };
+const byGrp = (cs) => { const m = new Map(); for (const c of [...cs].sort((a, b) => (a.sort || 0) - (b.sort || 0))) { const g = grpOf(c); (m.get(g) || m.set(g, []).get(g)).push(c); } return [...m]; };
+const cName = (c) => (EN ? c.en || c.ar : c.ar);
+const catOpts = (cs, sel) => byGrp(cs).map(([g, xs]) => `<optgroup label="${esc(grpName(xs[0].kind, g))}">${xs.map((c) => `<option value="${c.id}" ${c.id === sel ? "selected" : ""}>${esc(cName(c))}</option>`).join("")}</optgroup>`).join("");
 document.documentElement.lang = EN ? "en-GB" : "ar";
 document.documentElement.dir = EN ? "ltr" : "rtl";
 let token = "";
@@ -835,7 +845,7 @@ function expView(x) {
     ${x.paidFrom === "custody" ? `<p>${L("من عهدة", "From the custody of")} ${esc(teamName(x.teamId))}</p>` : ""}
     ${x.note ? `<p>${esc(x.note)}</p>` : ""}${x.rejectReason ? `<p class="err">${esc(x.rejectReason)}</p>` : ""}
     ${/^https:\/\/drive\.google\.com\//.test(x.doc || "") ? `<p><a href="${esc(x.doc)}" target="_blank" rel="noopener">${L("فتح المستند", "Open the document")}</a></p>` : ""}
-    ${x.status !== "pending" ? `<label class="f"><span>${L("البند", "Category")}</span><select id="mvCat">${S.cats.filter((c) => c.kind === "expense" && (c.active || c.id === x.categoryId)).map((c) => `<option value="${c.id}" ${c.id === x.categoryId ? "selected" : ""}>${esc(catName(c.id))}</option>`).join("")}</select></label>` : ""}
+    ${x.status !== "pending" ? `<label class="f"><span>${L("البند", "Category")}</span><select id="mvCat">${catOpts(S.cats.filter((c) => c.kind === "expense" && (c.active || c.id === x.categoryId)), x.categoryId)}</select></label>` : ""}
     ${x.personId ? `<p class="hint">${L("الموظف", "Person")}: ${esc((S.people.find((p) => p.id === x.personId) || {}).name || "")}</p>` : ""}
     ${x.assetId ? `<p class="hint">${L("صيانة", "Maintenance")}: ${esc((S.assets.find((a) => a.id === x.assetId) || {}).name || "")}</p>` : ""}
     ${x.visitId ? `<p><button class="btn ghost" id="vf">${L("الزيارة: السعر والتكلفة", "The visit: price and cost")}</button></p>` : ""}
@@ -889,7 +899,7 @@ function expForm(x = null) {
   const st = { cat: x?.categoryId || "", photo: null };
   d.innerHTML = `<form class="dlg" id="ef"><h3>${x ? L("تعديل مصروف", "Edit expense") : L("مصروف جديد", "New expense")}</h3>
     <label class="f"><span>${L("المبلغ", "Amount")}</span><input class="big num" id="amt" inputmode="decimal" autocomplete="off" value="${x ? x.amount : ""}" required></label>
-    <div class="f"><span>${L("البند", "Category")}</span><div class="chips" id="cats">${cats.map((c) => `<button type="button" class="chip" data-c="${c.id}" aria-pressed="${st.cat === c.id}">${esc(EN ? c.en || c.ar : c.ar)}</button>`).join("")}</div></div>
+    <div class="f"><span>${L("البند", "Category")}</span><div id="cats">${byGrp(cats).map(([g, xs]) => `<div class="cgl">${esc(grpName("expense", g))}</div><div class="chips">${xs.map((c) => `<button type="button" class="chip" data-c="${c.id}" aria-pressed="${st.cat === c.id}">${esc(cName(c))}</button>`).join("")}</div>`).join("")}</div></div>
     <div id="itemBox"></div><div id="psnBox"></div>
     <div class="two">
       <label class="f"><span>${L("الدفع من", "Paid from")}</span><select id="from"><option value="company">${L("الشركة", "The company")}</option>${teams.map((t) => `<option value="${t.id}" ${x?.paidFrom === "custody" && x.teamId === t.id ? "selected" : ""}>${L("عهدة", "Custody")}: ${esc(t.name)}</option>`).join("")}</select></label>
@@ -1037,7 +1047,7 @@ function incForm(x = null) {
     <label class="f"><span>${L("المبلغ", "Amount")}</span><input class="big num" id="amt" inputmode="decimal" value="${x ? x.amount : ""}" required></label>
     <div class="two"><label class="f"><span>${L("التاريخ", "Date")}</span><input type="date" id="dt" max="${S.today}" value="${x?.date || S.today}"></label>
     <label class="f"><span>${L("البراند", "Brand")}</span><select id="br">${S.brands.map((b) => `<option value="${esc(b.id)}" ${(x?.brandId || "darak") === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label></div>
-    <div class="two"><label class="f"><span>${L("البند", "Category")}</span><select id="cat"><option value="">—</option>${cats.map((c) => `<option value="${c.id}" ${x?.categoryId === c.id ? "selected" : ""}>${esc(EN ? c.en || c.ar : c.ar)}</option>`).join("")}</select></label>
+    <div class="two"><label class="f"><span>${L("البند", "Category")}</span><select id="cat"><option value="">—</option>${catOpts(cats, x?.categoryId)}</select></label>
     <label class="f"><span>${L("العميل", "Customer")}</span><input id="cu" maxlength="120" value="${esc(x?.customer || "")}"></label></div>
     <label class="f"><span>${L("ملاحظة", "Note")}</span><input id="note" maxlength="600" value="${esc(x?.note || "")}"></label>
     <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="rf" ${x?.status === "refunded" ? "checked" : ""}> ${L("مسترجع للعميل", "Refunded to the customer")}</label>
@@ -1058,12 +1068,12 @@ function viewSet() {
   const m = $("#main");
   const catRow = (c) => `<button class="row" data-cat="${c.id}"><span class="who">${esc(c.ar)}${c.en ? ` · <span class="hint">${esc(c.en)}</span>` : ""} ${c.active ? "" : `<span class="pill off">${L("مخفي", "Hidden")}</span>`}</span><span class="amt"></span></button>`;
   m.innerHTML = `<div class="bar"><h2>${L("بنود المصروفات", "Expense categories")}</h2><button class="btn ghost" data-newcat="expense">+ ${L("بند", "Category")}</button></div>
-    <div class="list">${S.cats.filter((c) => c.kind === "expense").map(catRow).join("")}</div>
+    ${byGrp(S.cats.filter((c) => c.kind === "expense" && (c.active || !/^e_dep/.test(c.id)))).map(([g, xs]) => `<div class="cgl">${esc(xs[0].active ? grpName("expense", g) : L("مخفية", "Hidden"))}</div><div class="list">${xs.map(catRow).join("")}</div>`).join("")}
     <div class="bar" style="margin-top:22px"><h2>${L("الأصناف", "Items")}</h2><button class="btn ghost" id="newItem">+ ${L("صنف", "Item")}</button></div>
     <div class="list">${S.items.length ? S.items.map((i) => `<button class="row" data-item="${i.id}"><span class="who">${esc(i.name)} ${i.active ? "" : `<span class="pill off">${L("مخفي", "Hidden")}</span>`}${i.recur ? ` <span class="pill">${L(`شهرياً · يوم ${i.recurDay}`, `Monthly · day ${i.recurDay}`)}</span>` : ""}</span>
       <span class="amt">${i.recur ? sar(i.recurAmount) : i.lastPrice != null ? sar(i.lastPrice) : ""}<small class="hint">${esc(i.unit)}</small></span><span class="sub">${esc(catName(i.categoryId))}</span></button>`).join("") : `<div class="empty">${L("ما فيه أصناف", "No items yet")}</div>`}</div>
     <div class="bar" style="margin-top:22px"><h2>${L("بنود الدخل", "Income categories")}</h2><button class="btn ghost" data-newcat="income">+ ${L("بند", "Category")}</button></div>
-    <div class="list">${S.cats.filter((c) => c.kind === "income").map(catRow).join("")}</div>`;
+    ${byGrp(S.cats.filter((c) => c.kind === "income")).map(([g, xs]) => `<div class="cgl">${esc(xs[0].active ? grpName("income", g) : L("مخفية", "Hidden"))}</div><div class="list">${xs.map(catRow).join("")}</div>`).join("")}`;
   m.onclick = (e) => {
     const c = e.target.closest("[data-cat]"), n = e.target.closest("[data-newcat]"), it = e.target.closest("[data-item]");
     if (c) catForm(S.cats.find((x) => x.id === c.dataset.cat));
@@ -1077,13 +1087,14 @@ function catForm(c) {
   d.innerHTML = `<form class="dlg" id="cf"><h3>${c.id ? L("تعديل بند", "Edit category") : L("بند جديد", "New category")}</h3>
     <label class="f"><span>${L("الاسم بالعربي", "Arabic name")}</span><input id="ar" maxlength="60" value="${esc(c.ar || "")}" required></label>
     <label class="f"><span>${L("الاسم بالإنجليزي", "English name")}</span><input id="en" maxlength="60" value="${esc(c.en || "")}"></label>
+    <label class="f"><span>${L("المجموعة", "Group")}</span><select id="gp">${Object.keys(GRP[c.kind === "income" ? "income" : "expense"]).map((g) => `<option value="${g}" ${c.id && grpOf(c) === Number(g) ? "selected" : ""}>${esc(grpName(c.kind === "income" ? "income" : "expense", g))}</option>`).join("")}</select></label>
     ${c.id ? `<label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="ac" ${c.active ? "checked" : ""}> ${L("ظاهر", "Shown")}</label>` : ""}
     <p class="err" id="er"></p><div class="acts"><button class="btn">${L("حفظ", "Save")}</button><button type="button" class="btn quiet" id="cx">${L("إلغاء", "Cancel")}</button></div></form>`;
   d.showModal();
   $("#cx").onclick = () => d.close();
   $("#cf").onsubmit = async (e) => {
     e.preventDefault();
-    const r = await api("cats.save", { id: c.id, kind: c.kind, ar: $("#ar").value, en: $("#en").value, sort: c.sort, active: c.id ? $("#ac").checked : true });
+    const r = await api("cats.save", { id: c.id, kind: c.kind, ar: $("#ar").value, en: $("#en").value, sort: c.id && grpOf(c) === Number($("#gp").value) ? c.sort : Number($("#gp").value) * 10 + 9, active: c.id ? $("#ac").checked : true });
     if (!r.ok) { $("#er").textContent = r.error; return; }
     S.cats = r.cats; d.close(); viewSet();
   };
@@ -1092,7 +1103,7 @@ function itemForm(i = null) {
   const d = $("#dlg");
   d.innerHTML = `<form class="dlg" id="itf"><h3>${i ? L("تعديل صنف", "Edit item") : L("صنف جديد", "New item")}</h3>
     <label class="f"><span>${L("اسم الصنف", "Item name")}</span><input id="nm" maxlength="80" value="${esc(i?.name || "")}" required></label>
-    <div class="two"><label class="f"><span>${L("البند", "Category")}</span><select id="cat">${S.cats.filter((c) => c.kind === "expense").map((c) => `<option value="${c.id}" ${i?.categoryId === c.id ? "selected" : ""}>${esc(EN ? c.en || c.ar : c.ar)}</option>`).join("")}</select></label>
+    <div class="two"><label class="f"><span>${L("البند", "Category")}</span><select id="cat">${catOpts(S.cats.filter((c) => c.kind === "expense" && (c.active || c.id === i?.categoryId)), i?.categoryId)}</select></label>
     <label class="f" id="unBox"><span>${L("الوحدة", "Unit")}</span><input id="un" maxlength="20" value="${esc(i?.unit || "")}"></label></div>
     <div id="recBox"><label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="rc" ${i?.recur ? "checked" : ""}> ${L("متكرر شهرياً", "Monthly")}</label>
     <div class="two" id="recF"><label class="f"><span>${L("المبلغ", "Amount")}</span><input id="ra" class="num" inputmode="decimal" value="${i?.recurAmount ?? ""}"></label>
