@@ -41,7 +41,12 @@ nav.tabs{display:flex;gap:4px;margin-top:10px;overflow-x:auto;scrollbar-width:no
 nav.tabs::-webkit-scrollbar{display:none}
 nav.tabs button{background:none;border:0;color:#CFE0D6;padding:10px 14px;border-bottom:3px solid transparent;white-space:nowrap;font-weight:500}
 nav.tabs button[aria-selected=true]{color:#fff;border-bottom-color:var(--gold)}
-nav.tabs .dot{display:inline-block;min-width:18px;padding:0 5px;margin-inline-start:4px;border-radius:999px;background:var(--gold);color:#14211B;font-size:12px;line-height:18px;text-align:center}
+nav.subs{display:flex;gap:8px;margin-top:10px;padding-bottom:2px;overflow-x:auto;scrollbar-width:none}nav.subs::-webkit-scrollbar{display:none}
+nav.subs button{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#E4EFE8;border-radius:999px;padding:7px 14px;white-space:nowrap;font-weight:500;min-height:36px}
+nav.subs button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#14211B}
+nav.subs button[aria-pressed=true] .dot{background:#14211B;color:var(--gold)}
+#setb[aria-pressed=true]{outline:2px solid var(--gold)}
+nav.tabs .dot,nav.subs .dot{display:inline-block;min-width:18px;padding:0 5px;margin-inline-start:4px;border-radius:999px;background:var(--gold);color:#14211B;font-size:12px;line-height:18px;text-align:center}
 main{max-width:980px;margin:0 auto;padding:18px 16px 110px;min-height:60vh}
 .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
 .bar h2{font-size:20px;font-weight:600;margin:0;margin-inline-end:auto}
@@ -294,10 +299,15 @@ const skel = (n = 3) => Array.from({ length: n }, () => `<div class="skel"></div
 // ---------- shell ----------
 let pendingCount = 0;
 function shell() {
-  const tabs = [["months", L("الشهور", "Months")], ["exp", L("المصروفات", "Expenses")], ["cust", L("العهد", "Custody")], ["inc", L("الدخل", "Income")], ["top", L("العملاء", "Customers")], ["prod", L("المنتجات", "Products")], ["stock", L("المخزون", "Stock")], ["assets", L("الأصول", "Assets")], ["hr", L("الموظفين", "Staff")], ["set", L("الإعدادات", "Settings")]];
+  // four main tabs; the ones holding several views show them as a row of chips under the bar, settings sits with the tools
+  const NAV = [["months", L("الشهور", "Months"), ["months"]], ["moves", L("الحركات", "Entries"), ["inc", "exp", "cust"]], ["insight", L("التحليل", "Insights"), ["top", "prod"]], ["res", L("الموارد", "Resources"), ["assets", "stock", "hr"]]];
+  const SUBN = { inc: L("الدخل", "Income"), exp: L("المصروفات", "Expenses"), cust: L("العهد", "Custody"), top: L("العملاء", "Customers"), prod: L("المنتجات", "Products"), assets: L("الأصول", "Assets"), stock: L("المخزون", "Stock"), hr: L("الموظفين", "Staff") };
+  const cur = NAV.find((n) => n[2].includes(S.tab));
+  const dot = (k) => (k === "exp" && pendingCount ? `<span class="dot num">${pendingCount}</span>` : "");
   $("#app").innerHTML = `<header class="top"><div class="brand"><b>${L("دارك", "Darak")}</b><span>${L("المالية", "Finance")}</span>
-    <div class="tools"><a href="/">${L("العمليات", "Operations")}</a><button id="thm" aria-label="${dark() ? L("الوضع الفاتح", "Light mode") : L("الوضع الليلي", "Dark mode")}" title="${dark() ? L("الوضع الفاتح", "Light mode") : L("الوضع الليلي", "Dark mode")}">${dark() ? "☀️" : "🌙"}</button><button id="lang">${EN ? "عربي" : "English"}</button></div></div>
-    <nav class="tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${t}${k === "exp" && pendingCount ? `<span class="dot num">${pendingCount}</span>` : ""}</button>`).join("")}</nav></header>
+    <div class="tools"><a href="/">${L("العمليات", "Operations")}</a><button id="thm" aria-label="${dark() ? L("الوضع الفاتح", "Light mode") : L("الوضع الليلي", "Dark mode")}" title="${dark() ? L("الوضع الفاتح", "Light mode") : L("الوضع الليلي", "Dark mode")}">${dark() ? "☀️" : "🌙"}</button><button id="lang">${EN ? "عربي" : "English"}</button><button id="setb" aria-label="${L("الإعدادات", "Settings")}" title="${L("الإعدادات", "Settings")}" aria-pressed="${S.tab === "set"}">⚙️</button></div></div>
+    <nav class="tabs" role="tablist">${NAV.map(([k, t, subs]) => `<button role="tab" data-grp="${k}" aria-selected="${cur?.[0] === k}">${t}${subs.includes("exp") ? dot("exp") : ""}</button>`).join("")}</nav>
+    ${cur && cur[2].length > 1 ? `<nav class="subs">${cur[2].map((k) => `<button data-tab="${k}" aria-pressed="${S.tab === k}">${SUBN[k]}${dot(k)}</button>`).join("")}</nav>` : ""}</header>
     <main id="main"></main><button class="fab" id="fab">+ ${L("مصروف", "Expense")}</button>`;
   // night mode, shared with the operations platform
   $("#thm").onclick = () => {
@@ -307,7 +317,10 @@ function shell() {
     const b = $("#thm"); b.textContent = dk ? "☀️" : "🌙"; b.title = b.ariaLabel = dk ? L("الوضع الفاتح", "Light mode") : L("الوضع الليلي", "Dark mode");
   };
   $("#lang").onclick = () => { try { localStorage.setItem("darak_ops_lang", EN ? "ar" : "en"); } catch {} location.reload(); };
-  $(".tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { if (S.tab === b.dataset.tab) S.month = S.expMo = S.incMo = ""; S.tab = b.dataset.tab; shell(); } };
+  const go = (k) => { if (S.tab === k) S.month = S.expMo = S.incMo = ""; S.tab = k; shell(); };
+  $(".tabs").onclick = (e) => { const b = e.target.closest("[data-grp]"); if (!b) return; const n = NAV.find((x) => x[0] === b.dataset.grp); go(n[2].includes(S.tab) ? S.tab : (S.lastSub?.[n[0]] && n[2].includes(S.lastSub[n[0]]) ? S.lastSub[n[0]] : n[2][0])); };
+  if ($(".subs")) $(".subs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { (S.lastSub ??= {})[cur[0]] = b.dataset.tab; go(b.dataset.tab); } };
+  $("#setb").onclick = () => go("set");
   $("#fab").onclick = () => expForm();
   draw();
 }
@@ -1181,7 +1194,8 @@ const applyBoot = (b) => Object.assign(S, { cats: b.cats, items: b.items, assets
 function applyPending(p) {
   const before = pendingCount;
   pendingCount = p.ok ? p.rows.length : 0;
-  if (before !== pendingCount && $(".tabs")) { const t = $(".tabs [data-tab=exp]"); if (t) t.innerHTML = `${L("المصروفات", "Expenses")}${pendingCount ? `<span class="dot num">${pendingCount}</span>` : ""}`; }
+  // only the pending count on the Entries tab and the Expenses chip changes; the page under them stays as it is
+  if (before !== pendingCount) document.querySelectorAll('[data-grp="moves"], .subs [data-tab="exp"]').forEach((t) => { t.querySelector(".dot")?.remove(); if (pendingCount) t.insertAdjacentHTML("beforeend", `<span class="dot num">${pendingCount}</span>`); });
 }
 ON_FRESH.boot = (b) => applyBoot(b);
 ON_FRESH["exp.list"] = (p, a) => { if (a.status === "pending") applyPending(p); };
