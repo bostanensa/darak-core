@@ -175,6 +175,9 @@ dialog::backdrop{background:rgba(15,61,46,.45)}
 "use strict";
 const API = "https://cpnrvasipnjylkbfftjg.supabase.co/functions/v1/fin";
 const AUTH = "https://cpnrvasipnjylkbfftjg.supabase.co/functions/v1/remindpanel";
+// who an expense paid and the orders it paid for live with the companion function finx
+const FINX = "https://cpnrvasipnjylkbfftjg.supabase.co/functions/v1/finx";
+const fx = async (op, args = {}) => { const r = await call(FINX, op, args); if (r.ok && op === "links.save") { live.clear(); forget(); } return r; };
 const GOOGLE_CLIENT = "390853016893-milddm6fg81n27nof6oohha3rrnboi9q.apps.googleusercontent.com";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -937,6 +940,41 @@ function expRow(x, inCat = false) {
   return `<button class="row" data-exp="${x.id}"><span class="who">${inCat ? dayLabel(x.date) : esc(catName(x.categoryId))}${it ? ` · ${esc(it.name)}${x.qty ? ` × <bdi class="num">${n2(x.qty)}</bdi>` : ""}` : ""} ${st}</span>
     <span class="amt">${sar(x.amount)}<small class="hint"><bdi class="num">${esc(x.ref || "#" + x.no)}</bdi></small></span><span class="sub">${bits || "&nbsp;"}</span></button>`;
 }
+// the party an expense paid and the orders it covered, shown in the expense and changed in their own small form
+const ordLabel = (o) => `#${o.no} · ${dayLabel(o.date)}${o.customer ? ` · ${o.customer}` : ""}`;
+async function expLinks(x) {
+  const r = await fx("links.get", { id: x.id });
+  if (!$("#lk") || !r.ok) return;
+  if (!S.parties) { const p = await fx("parties"); S.parties = p.ok ? p.rows : []; }
+  const party = S.parties.find((k) => k.id === r.contractorId);
+  $("#lk").innerHTML = `<div class="card" style="margin:0 0 12px"><div class="hint">${L("الجهة", "Paid to")}: <b>${party ? esc(party.name) : "—"}</b></div>
+    ${r.orders.length ? `<div class="hint" style="margin-top:6px">${L("الطلبات", "Orders")} (<bdi class="num">${r.orders.length}</bdi>)</div><div class="chips" style="margin-top:6px">${r.orders.map((o) => `<span class="chip">${esc(ordLabel(o))}</span>`).join("")}</div>` : ""}
+    <button type="button" class="btn ghost" id="lkEd" style="margin-top:10px">${L("الجهة والطلبات", "Party and orders")}</button></div>`;
+  $("#lkEd").onclick = () => linkForm(x, r.contractorId, r.orders);
+}
+async function linkForm(x, partyId, picked) {
+  const d = $("#dlg");
+  const sel = new Set(picked.map((o) => o.id));
+  d.innerHTML = `<form class="dlg" id="lkf"><h3>${esc(catName(x.categoryId))} · ${sar(x.amount)}</h3>
+    <label class="f"><span>${L("الجهة", "Paid to")}</span><select id="pty"><option value="">—</option>${S.parties.filter((k) => k.active || k.id === partyId).map((k) => `<option value="${k.id}" ${k.id === partyId ? "selected" : ""}>${esc(k.name)}</option>`).join("")}</select></label>
+    <div class="f"><span>${L("الطلبات اللي يغطيها", "Orders it paid for")}</span><div class="chips" id="ords">${skel(2)}</div></div>
+    <p class="err" id="er"></p>
+    <div class="acts"><button class="btn" id="sv">${L("حفظ", "Save")}</button><button type="button" class="btn quiet grow" id="cx">${L("إلغاء", "Cancel")}</button></div></form>`;
+  d.showModal();
+  $("#cx").onclick = () => { d.close(); expView(x); };
+  const r = await fx("orders", { sectionId: x.sectionId, date: x.date });
+  const rows = [...picked, ...(r.ok ? r.rows : []).filter((o) => !sel.has(o.id))];
+  $("#ords").innerHTML = rows.map((o) => `<button type="button" class="chip" data-o="${o.id}" aria-pressed="${sel.has(o.id)}">${esc(ordLabel(o))}</button>`).join("") || `<span class="hint">${L("ما فيه طلبات منفذة قريبة من تاريخه", "No done orders near its date")}</span>`;
+  $("#ords").onclick = (e) => { const b = e.target.closest("[data-o]"); if (!b) return; sel.has(b.dataset.o) ? sel.delete(b.dataset.o) : sel.add(b.dataset.o); b.setAttribute("aria-pressed", sel.has(b.dataset.o)); };
+  $("#lkf").onsubmit = async (e) => {
+    e.preventDefault();
+    $("#sv").disabled = true;
+    const q = await fx("links.save", { id: x.id, contractorId: $("#pty").value, visitIds: [...sel] });
+    $("#sv").disabled = false;
+    if (!q.ok) { $("#er").textContent = q.error; return; }
+    toast(L("انحفظ", "Saved")); d.close(); expView({ ...x, visitId: sel.size === 1 ? [...sel][0] : "" });
+  };
+}
 function expView(x) {
   if (!x) return;
   const d = $("#dlg");
@@ -949,7 +987,7 @@ function expView(x) {
     ${x.personId ? `<p class="hint">${L("الموظف", "Person")}: ${esc((S.people.find((p) => p.id === x.personId) || {}).name || "")}</p>` : ""}
     ${x.assetId ? `<p class="hint">${L("صيانة", "Maintenance")}: ${esc((S.assets.find((a) => a.id === x.assetId) || {}).name || "")}</p>` : ""}
     ${x.visitId ? `<p><button class="btn ghost" id="vf">${L("الزيارة: السعر والتكلفة", "The visit: price and cost")}</button></p>` : ""}
-    <div id="ph"></div>
+    <div id="lk"></div><div id="ph"></div>
     <div class="acts">${x.status === "pending" ? `<button class="btn" id="ok">${L("اعتماد", "Approve")}</button><button class="btn danger" id="no">${L("رفض", "Reject")}</button>` : `<button class="btn quiet" id="ed">${L("تعديل", "Edit")}</button>`}
     <button class="btn quiet grow" id="cl">${L("إغلاق", "Close")}</button><button class="btn danger" id="del">${L("حذف", "Delete")}</button></div></div>`;
   d.showModal();
@@ -962,6 +1000,7 @@ function expView(x) {
     d.close(); toast(L("انتقل للبند", "Moved")); S.monthsCache = null; S.tab === "exp" ? viewExp() : draw();
   };
   if ($("#vf")) $("#vf").onclick = () => visitFin(x.visitId);
+  expLinks(x);
   const review = async (approve) => {
     let reason = "";
     if (!approve) { reason = prompt(L("سبب الرفض (اختياري)", "Reason (optional)")) ?? null; if (reason === null) return; }
