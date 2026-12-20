@@ -637,6 +637,15 @@ async function boot() {
   if (!kept) { shell(); render(); }
   // the kept copy was out of date: redraw the screens built from it, unless a form is open or the screen has moved on
   else if (changed && ["cal", "sections", "team"].includes(S.tab) && !$("#dlg").open) render();
+  // an order opened from finance: /#v=<order id>
+  const vl = /^#v=([0-9a-f-]{36})$/i.exec(location.hash);
+  if (vl) {
+    history.replaceState(null, "", location.pathname);
+    S.tab = "orders"; shell(); render();
+    const all = await allOrders();
+    const x = all.ok && all.visits.find((y) => y.id === vl[1]);
+    if (x) { if (!S.visits.some((y) => y.id === x.id)) S.visits.push(x); viewVisit(x); } else toast(L("ما لقينا الطلب", "Order not found"));
+  }
 }
 async function reload() {
   const r = await api("boot");
@@ -904,14 +913,19 @@ function addSlot(d) {
 // ---------- orders ----------
 async function viewOrders() {
   const v = $("#view");
-  v.innerHTML = `<div class="bar"><h2>${L(`الطلبات`, `Orders`)}</h2><div class="chips">${[["open", L("المفتوحة", "Open")], ["closed", L("المنتهية والملغاة", "Completed and cancelled")], ["unpaid", L("غير المدفوعة", "Unpaid")]].map(([k, t]) => `<button class="chip" data-scope="${k}" aria-pressed="${S.scope === k}">${t}</button>`).join("")}</div><button class="btn" id="add">${L(`طلب جديد`, `New order`)}</button></div><div id="list"><div class="empty">${L(`جاري التحميل…`, `Loading…`)}</div></div>`;
+  v.innerHTML = `<div class="bar"><h2>${L(`الطلبات`, `Orders`)}</h2><div class="chips">${[["open", L("المفتوحة", "Open")], ["closed", L("المنتهية والملغاة", "Completed and cancelled")], ["unpaid", L("غير المدفوعة", "Unpaid")]].map(([k, t]) => `<button class="chip" data-scope="${k}" aria-pressed="${S.scope === k}">${t}</button>`).join("")}</div><button class="btn" id="add">${L(`طلب جديد`, `New order`)}</button></div><div class="cfind" style="grid-template-columns:1fr"><label><input id="oq" type="search" inputmode="search" autocomplete="off" placeholder="${L("ابحث برقم الطلب أو اسم العميل أو آخر أرقام الجوال أو الخدمة أو الحي", "Search by order number, customer, last digits of the mobile, service or district")}" value="${esc(S.oq || "")}"></label></div><div id="list"><div class="empty">${L(`جاري التحميل…`, `Loading…`)}</div></div>`;
   v.onclick = (e) => {
     const c = e.target.closest("[data-scope]");
-    if (c) { S.scope = c.dataset.scope; return viewOrders(); }
+    if (c) { S.scope = c.dataset.scope; S.oq = ""; return viewOrders(); }
     const r = e.target.closest("[data-visit]");
     if (r) return viewVisit(S.visits.find((x) => x.id === r.dataset.visit));
     if (e.target.id === "add") return editVisit(null);
   };
+  // the search looks through every order, open and closed; typing narrows as you go, Enter on a single result opens it
+  let qt = null;
+  $("#oq").oninput = (e) => { S.oq = e.target.value; clearTimeout(qt); qt = setTimeout(() => searchOrders(false), 250); };
+  $("#oq").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(qt); searchOrders(true); } };
+  if ((S.oq || "").trim()) return searchOrders(false);
   const scope = S.scope, kept = keptView("orders:" + scope);
   if (kept) drawOrders(kept);
   const r = scope === "closed" ? await closedOrders() : scope === "unpaid" ? await unpaidOrders() : await api("visits.list", { scope });
@@ -919,6 +933,37 @@ async function viewOrders() {
   if (!r.ok) { if (!kept) $("#list").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   keepView("orders:" + scope, r.visits);
   drawOrders(r.visits);
+}
+// every order for the search, read once and kept five minutes
+async function allOrders() {
+  if (S.allOrd && Date.now() - S.allOrd.at < 300000) return S.allOrd.r;
+  const [o, c] = await Promise.all([api("visits.list", { scope: "open" }), closedOrders()]);
+  if (!o.ok) return o;
+  if (!c.ok) return c;
+  const d = (v) => v.date || String(v.updated || "").slice(0, 10);
+  const visits = [...o.visits, ...c.visits].filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i).sort((a, b) => (d(b) > d(a) ? 1 : d(b) < d(a) ? -1 : (b.time || "") > (a.time || "") ? 1 : -1));
+  S.allOrd = { at: Date.now(), r: { ok: true, visits } };
+  return S.allOrd.r;
+}
+async function searchOrders(open) {
+  const raw = (S.oq || "").trim();
+  if (!raw) { S.allOrd = null; return viewOrders(); }
+  const list = $("#list");
+  if (list && !S.allOrd) list.innerHTML = `<div class="empty">${L("جاري البحث…", "Searching…")}</div>`;
+  const r = await allOrders();
+  if (S.tab !== "orders" || (S.oq || "").trim() !== raw || !$("#list")) return;
+  if (!r.ok) { $("#list").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  const q = enDigits(raw).replace(/^#/, "").toLowerCase(), digits = /^\d+$/.test(q);
+  const norm = (t) => String(t || "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
+  const nq = norm(q);
+  const hits = r.visits.filter((x) => digits
+    ? String(x.no) === q || String(x.no).startsWith(q) || String(x.orderNo || "").includes(q) || (q.length >= 3 && String(x.phone || "").endsWith(q))
+    : [x.customer, x.service, x.district, x.orderNo].some((t) => norm(t).includes(nq)));
+  const exact = digits ? hits.filter((x) => String(x.no) === q) : [];
+  const shown = exact.length ? [...exact, ...hits.filter((x) => !exact.includes(x))] : hits;
+  S.visits = [...S.visits.filter((x) => !shown.some((y) => y.id === x.id)), ...shown];
+  if (open && (exact.length === 1 || shown.length === 1)) return viewVisit(exact[0] || shown[0]);
+  $("#list").innerHTML = `<div class="day">${L(`نتائج البحث (${shown.length})`, `Results (${shown.length})`)}</div>` + (shown.length ? `<div class="list cards">${shown.slice(0, 60).map((x) => rowVisit(x).replace('<span class="t">', `<span class="t">${x.date ? esc(dayLabel(x.date).split(L("، ", ", ")).pop()) + "<br>" : ""}`)).join("")}</div>${shown.length > 60 ? `<p class="hint">${L("أول 60 نتيجة. زد كلمات البحث.", "The first 60 results. Add more to the search.")}</p>` : ""}` : `<div class="empty"><b>${L("ما فيه طلب يطابق البحث", "No order matches")}</b></div>`);
 }
 // every completed or cancelled order, the old history included: the latest closed ones (purchases have no date) plus each
 // two months since the first order, read in one round trip per six calls; newest first
