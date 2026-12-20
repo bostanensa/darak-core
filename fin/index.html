@@ -362,6 +362,8 @@ const folds = (() => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) ||
 const fo = (k, def = true, style = "") => `<details class="card fold" data-fold="${k}" ${(folds[k] ?? def) ? "open" : ""}${style ? ` style="${style}"` : ""}>`;
 document.addEventListener("toggle", (e) => { const d = e.target; if (!d.dataset || !d.dataset.fold) return; folds[d.dataset.fold] = d.open; try { localStorage.setItem(FOLD_KEY, JSON.stringify(folds)); } catch { /* not kept */ } }, true);
 // the customers and the product catalogue live in cat.js (moved from the operations page); it tells this page when a save changed them
+// if cat.js did not load, the rest of finance still works and those screens say so
+window.CAT ??= { customers: () => ($("#main").innerHTML = `<div class="empty">${L("تعذر تحميل شاشة العملاء. حدّث الصفحة.", "The customers screen did not load. Please refresh.")}</div>`), openCustomer: () => {}, editProduct: () => toast(L("حدّث الصفحة", "Please refresh")), editBrand: () => toast(L("حدّث الصفحة", "Please refresh")) };
 CAT.on = (t) => S.tab === t;
 CAT.after = () => { live.clear(); forget(); if (S.tab === "prod") viewProd(); };
 // ---------- customers: who has paid the most (Salla up to 18/12/2026, then every paid order on the platform) ----------
