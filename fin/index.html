@@ -462,9 +462,16 @@ async function viewProd() {
   m.innerHTML = `<div class="bar"><h2>${L("المنتجات", "Products")}</h2><button class="btn ghost" id="nBrand">${L("براند جديد", "New brand")}</button><button class="btn" id="nProd">${L("منتج جديد", "New product")}</button></div><div id="pBody">${skel(4)}</div>`;
   $("#nBrand").onclick = () => CAT.editBrand(null);
   $("#nProd").onclick = () => CAT.editProduct(null);
-  const r = await api("products.list");
+  const [r, ga] = await Promise.all([api("products.list"), api("garden.avg")]);
   if (S.tab !== "prod") return;
   if (!r.ok) { $("#pBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  // the garden subscription costs its visits at the garden average of the months page (spent ÷ visits done)
+  const gv = ga.ok ? ga.months.reduce((t, x) => t + x.visits, 0) : 0, gAvg = gv ? ga.months.reduce((t, x) => t + x.spent, 0) / gv : null;
+  if (gAvg) for (const p of r.rows) {
+    if (p.kind !== "sub" || p.sectionId !== "garden") continue;
+    const n = Number((/(\d+)\s*زيار/.exec(p.ar || "") || [])[1]) || 12;
+    p.cost = Math.round(gAvg * n * 100) / 100; p.diff = Math.round((p.price - p.cost) * 100) / 100; p.margin = p.price ? Math.round((p.diff / p.price) * 1000) / 10 : null; p.link = { n, avg: gAvg };
+  }
   S.prodRows = r.rows;
   const byBrand = {};
   for (const p of r.rows) (byBrand[p.brandId] ??= []).push(p);
@@ -509,11 +516,11 @@ async function viewProd() {
       <label class="f"><span>${L("التكاليف الثابتة بالشهر", "Fixed costs a month")}</span><input class="num" id="sF" inputmode="decimal" value="${S.sc.fixed ?? ""}" placeholder="0"></label>
       <div id="sOut"></div></details>`;
   $("#pBody").innerHTML = head + calc + `<h3 style="margin:16px 0 8px">${L("المنتجات", "Products")}</h3>` + Object.entries(byBrand).map(([b, rows]) => `<div class="bar" style="margin:16px 0 8px"><h3 style="margin:0">${esc(brandName(b))}</h3><button class="btn quiet" data-ebrand="${esc(b)}">${L("تعديل البراند", "Edit brand")}</button><button class="btn ghost" data-addp="${esc(b)}">+ ${L("منتج", "Product")}</button></div>${tbl([
-    [L("المنتج", "Product"), (p) => `${esc(EN ? p.en || p.ar : p.ar)} ${p.kind === "sub" ? `<span class="pill sky">${L("اشتراك", "Subscription")}</span>` : ""}${p.active ? "" : ` <span class="pill off">${L("مخفي", "Hidden")}</span>`}`, 0, "wr"],
+    [L("المنتج", "Product"), (p) => `${esc(EN ? p.en || p.ar : p.ar)} ${p.kind === "sub" ? `<span class="pill sky">${L("اشتراك", "Subscription")}</span>` : ""}${p.active ? "" : ` <span class="pill off">${L("مخفي", "Hidden")}</span>`}${p.link ? `<div class="hint">${L("بالشهر", "A month")}: ${n2(Math.round(p.price / 12))} ${L("بيع", "sale")} · ${n2(Math.round(p.cost / 12))} ${L("تكلفة", "cost")}</div>` : ""}`, 0, "wr"],
     [L("القسم", "Department"), (p) => esc(secName(p.sectionId)) || "—", 0, "hm"],
     [L("البيع", "Sale"), (p) => `${p.priceFrom ? L("من ", "from ") : ""}${n2(p.price)}`, 1],
-    [L("التكلفة", "Cost"), (p) => (p.cost != null ? n2(p.cost) : "—"), 1],
-    [L("الفرق", "Difference"), (p) => (p.kind === "sub" ? "—" : p.diff == null ? `<span class="pill wait">${L("بدون تكلفة", "No cost")}</span>` : n2(p.diff)), 1],
+    [L("التكلفة", "Cost"), (p) => (p.cost != null ? `${n2(p.cost)}${p.link ? `<div class="hint"><bdi class="num">${p.link.n} × ${n2(Math.round(p.link.avg))}</bdi></div>` : ""}` : "—"), 1],
+    [L("الفرق", "Difference"), (p) => (p.kind === "sub" && !p.link ? "—" : p.diff == null ? `<span class="pill wait">${L("بدون تكلفة", "No cost")}</span>` : n2(p.diff)), 1],
     [L("الهامش", "Margin"), (p) => (p.margin != null ? `${p.margin}%` : "—"), 1]], rows, (p) => `data-prod="${p.id}"`)}`).join("");
   $("#pBody").onclick = (e) => {
     const eb = e.target.closest("[data-ebrand]");
