@@ -862,7 +862,7 @@ function addSlot(d) {
 // ---------- orders ----------
 async function viewOrders() {
   const v = $("#view");
-  v.innerHTML = `<div class="bar"><h2>${L(`الطلبات`, `Orders`)}</h2><div class="chips">${[["open", L("المفتوحة", "Open")], ["closed", L("المنتهية والملغاة", "Completed and cancelled")]].map(([k, t]) => `<button class="chip" data-scope="${k}" aria-pressed="${S.scope === k}">${t}</button>`).join("")}</div><button class="btn" id="add">${L(`طلب جديد`, `New order`)}</button></div><div id="list"><div class="empty">${L(`جاري التحميل…`, `Loading…`)}</div></div>`;
+  v.innerHTML = `<div class="bar"><h2>${L(`الطلبات`, `Orders`)}</h2><div class="chips">${[["open", L("المفتوحة", "Open")], ["closed", L("المنتهية والملغاة", "Completed and cancelled")], ["unpaid", L("غير المدفوعة", "Unpaid")]].map(([k, t]) => `<button class="chip" data-scope="${k}" aria-pressed="${S.scope === k}">${t}</button>`).join("")}</div><button class="btn" id="add">${L(`طلب جديد`, `New order`)}</button></div><div id="list"><div class="empty">${L(`جاري التحميل…`, `Loading…`)}</div></div>`;
   v.onclick = (e) => {
     const c = e.target.closest("[data-scope]");
     if (c) { S.scope = c.dataset.scope; return viewOrders(); }
@@ -872,7 +872,7 @@ async function viewOrders() {
   };
   const scope = S.scope, kept = keptView("orders:" + scope);
   if (kept) drawOrders(kept);
-  const r = scope === "closed" ? await closedOrders() : await api("visits.list", { scope });
+  const r = scope === "closed" ? await closedOrders() : scope === "unpaid" ? await unpaidOrders() : await api("visits.list", { scope });
   if (S.tab !== "orders" || S.scope !== scope || !$("#list")) return;
   if (!r.ok) { if (!kept) $("#list").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   keepView("orders:" + scope, r.visits);
@@ -895,10 +895,20 @@ async function closedOrders() {
   const visits = [...by.values()].sort((a, b) => ((b.date || b.updated.slice(0, 10)) > (a.date || a.updated.slice(0, 10)) ? 1 : (b.date || b.updated.slice(0, 10)) < (a.date || a.updated.slice(0, 10)) ? -1 : (b.time || "") > (a.time || "") ? 1 : -1));
   return { ok: true, visits };
 }
+// orders with a price that are not paid and not on a subscription, open or done, the cancelled left out; newest first
+async function unpaidOrders() {
+  const [o, c] = await Promise.all([api("visits.list", { scope: "open" }), closedOrders()]);
+  if (!o.ok) return o;
+  if (!c.ok) return c;
+  const d = (v) => v.date || String(v.updated || "").slice(0, 10);
+  const visits = [...o.visits, ...c.visits].filter((v) => v.status !== "cancelled" && !v.subscriptionId && !v.paid && v.price)
+    .sort((a, b) => (d(b) > d(a) ? 1 : d(b) < d(a) ? -1 : (b.time || "") > (a.time || "") ? 1 : -1));
+  return { ok: true, visits };
+}
 function drawOrders(visits) {
   const r = { visits };
   S.visits = r.visits;
-  if (!r.visits.length) return ($("#list").innerHTML = `<div class="list"><div class="empty"><b>${S.scope === "open" ? L("لا توجد طلبات مفتوحة", "No open orders") : L("لا توجد طلبات منتهية", "No completed orders")}</b>${S.scope === "open" ? L("الطلب الجديد من الواتساب يظهر هنا، أو أضف طلباً يدوياً من «طلب جديد».", "New orders from WhatsApp appear here. You can also add one manually via “New order”.") : ""}</div></div>`);
+  if (!r.visits.length) return ($("#list").innerHTML = `<div class="list"><div class="empty"><b>${S.scope === "open" ? L("لا توجد طلبات مفتوحة", "No open orders") : S.scope === "unpaid" ? L("كل الطلبات مدفوعة", "Every order is paid") : L("لا توجد طلبات منتهية", "No completed orders")}</b>${S.scope === "open" ? L("الطلب الجديد من الواتساب يظهر هنا، أو أضف طلباً يدوياً من «طلب جديد».", "New orders from WhatsApp appear here. You can also add one manually via “New order”.") : ""}</div></div>`);
   const groups = new Map();
   for (const x of r.visits) { const k = S.scope === "open" ? x.date : x.date || x.updated.slice(0, 10); (groups.get(k) || groups.set(k, []).get(k)).push(x); }
   $("#list").innerHTML = [...groups].map(([d, xs]) => `<div class="day">${esc(dayLabel(d))}</div><div class="list">${xs.map(rowVisit).join("")}</div>`).join("");
