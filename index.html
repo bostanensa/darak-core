@@ -35,6 +35,10 @@ header.top{background:var(--head);color:#fff;padding:14px 20px 0;position:sticky
 .brand i{margin-inline-start:auto;font-style:normal;font-size:13px;color:#BFD3C8}
 nav.tabs{display:flex;gap:4px;margin-top:10px;overflow-x:auto;scrollbar-width:none}
 nav.tabs::-webkit-scrollbar{display:none}
+nav.subs{display:flex;gap:8px;margin:8px auto 0;padding-bottom:10px;overflow-x:auto;scrollbar-width:none;max-width:1148px}
+nav.subs::-webkit-scrollbar{display:none}
+nav.subs button{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#E4EFE8;border-radius:999px;padding:7px 14px;white-space:nowrap;font-weight:500;min-height:36px}
+nav.subs button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#14211B}
 nav.tabs button{background:none;border:0;color:#CFE0D6;padding:10px 14px;border-bottom:3px solid transparent;white-space:nowrap;font-weight:500}
 nav.tabs button[aria-selected=true]{color:#fff;border-bottom-color:var(--gold)}
 
@@ -416,7 +420,7 @@ function errEn(m) {
   if ((x = m.match(/^العميل خارج نافذة 24 ساعة، وقالب التأكيد ما انرسل \(غالباً لسا ما اعتمدته ميتا\): ([\s\S]*)$/))) return `The customer is outside the 24-hour window and the confirmation template was not sent (most likely it is not yet approved by Meta): ${x[1]}`;
   return m;
 }
-const S = { tab: "today", calSec: "", calFrom: "", scope: "open", sections: [], products: [], brands: [], staff: [], members: [], visits: [], subs: [] };
+const S = { tab: "today", lastSub: {}, calSec: "", calFrom: "", scope: "open", sections: [], products: [], brands: [], staff: [], members: [], visits: [], subs: [] };
 const STATUS = { new: L("جديد", "New"), awaiting_payment: L("بانتظار التأكيد", "Awaiting confirmation"), scheduled: L("مؤكد", "Confirmed"), onway: L("في الطريق", "On the way"), arrived: L("وصل الفريق", "Team on site"), done: L("منتهي", "Completed"), cancelled: L("ملغي", "Cancelled") };
 const PLAN = { garden: L("العناية بالحديقة", "Garden care"), pest: L("مكافحة الآفات", "Pest control") };
 const DAYS = [L("الأحد", "Sunday"), L("الاثنين", "Monday"), L("الثلاثاء", "Tuesday"), L("الأربعاء", "Wednesday"), L("الخميس", "Thursday"), L("الجمعة", "Friday"), L("السبت", "Saturday")];
@@ -569,11 +573,19 @@ function pulseText() {
 function pulseDraw() { const i = $(".brand i"); if (i) i.innerHTML = L("منصة العمليات", "Operations platform") + pulseText(); }
 
 // ---------- shell ----------
-const TABS = [["today", L("اليوم", "Today")], ["cal", L("الحجز والتقويم", "Bookings and calendar")], ["orders", L("الطلبات", "Orders")], ["sections", L("الأقسام والمواعيد", "Sections and schedules")], ["team", L("الفريق", "Team")], ["exec", L("سجل التنفيذ", "Service log")], ["faq", L("الردود الجاهزة", "Saved replies")]];
+// the main lists, each with its parts
+const NAVG = [["today", L("اليوم", "Today"), ["today"]], ["book", L("الحجز", "Bookings"), ["orders", "cal", "sections"]], ["team", L("الفريق", "Team"), ["team", "exec"]], ["faq", L("الردود الجاهزة", "Saved replies"), ["faq"]]];
+const SUBL = { orders: L("الطلبات", "Orders"), cal: L("التقويم", "Calendar"), sections: L("الأقسام والمواعيد", "Sections and schedules"), team: L("الفرق والأعضاء", "Teams and members"), exec: L("سجل التنفيذ", "Service log") };
+const grpOf = (t) => NAVG.find((g) => g[2].includes(t)) || NAVG[0];
 function shell() {
   $("#app").innerHTML = `<header class="top"><div class="brand"><b>${L(`دارك`, `Darak`)}</b><span>${L(`لراحة بالك وأكثر`, `Peace of mind, and more`)}</span><i>${L(`منصة العمليات`, `Operations platform`)}${pulseText()}</i>${visitsBtn()}${themeBtn()}${langBtn()}</div>
-    <nav class="tabs" role="tablist">${TABS.map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${t}</button>`).join("")}</nav></header><main id="view"></main>`;
-  $("nav.tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { S.tab = b.dataset.tab; shell(); render(); } };
+    <nav class="tabs" role="tablist">${NAVG.map(([k, t, subs]) => `<button role="tab" data-grp="${k}" aria-selected="${subs.includes(S.tab)}">${t}</button>`).join("")}</nav>
+    ${grpOf(S.tab)[2].length > 1 ? `<nav class="subs">${grpOf(S.tab)[2].map((k) => `<button data-tab="${k}" aria-pressed="${S.tab === k}">${SUBL[k]}</button>`).join("")}</nav>` : ""}</header><main id="view"></main>`;
+  // a main list opens on the part last used in it; its parts sit on the second row
+  $("nav.tabs").onclick = (e) => { const b = e.target.closest("[data-grp]"); if (!b) return; const g = NAVG.find((x) => x[0] === b.dataset.grp); S.tab = g[2].includes(S.lastSub[g[0]]) ? S.lastSub[g[0]] : g[2][0]; shell(); render(); };
+  const sn = $("nav.subs");
+  if (sn) sn.onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { S.tab = b.dataset.tab; shell(); render(); } };
+  S.lastSub[grpOf(S.tab)[0]] = S.tab;
   // on a phone the open tab is brought into view in the sideways row
   const on = $("nav.tabs [aria-selected=true]"), nav = $("nav.tabs");
   if (on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft += on.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - on.offsetWidth) / 2;
