@@ -957,9 +957,11 @@ async function viewMonths() {
   // the cost of a visit: each department's visit-cost categories over every visit it did (door seals: over its orders), since the start and month by month
   const gv = {}; r.months.forEach((x) => Object.entries(x.byGroup || {}).forEach(([k, v]) => { if (k === "-") return; const g = (gv[k] ??= { units: 0, cost: 0 }); g.units += v.units || 0; g.cost += v.cost || 0; }));
   const gk = GROUPS.map((g) => g.key).filter((k) => gv[k] && gv[k].units);
-  const pv = gk.length ? `<details class="card" open><summary><b>${L("تكلفة الزيارة", "Cost per visit")}</b></summary>
-    <div style="margin-top:8px">${gk.map((k) => `<div class="hrow"><div class="nm">${esc(groupName(k))}</div><div></div><div class="val">${sar(Math.round((gv[k].cost / gv[k].units) * 100) / 100)}</div></div>`).join("")}</div>
-    ${(r.closes || []).length ? `<div class="scroll" style="margin-top:10px"><table class="mt"><thead><tr><th>${L("الشهر", "Month")}</th>${gk.map((k) => `<th>${esc(groupName(k))}</th>`).join("")}</tr></thead><tbody>${r.closes.map((c) => `<tr><td>${esc(monthName(c.month))}</td>${gk.map((k) => { const v = c.byGroup?.[k]; return `<td>${v && v.units && v.cost > 0 ? sar(Math.round((v.cost / v.units) * 100) / 100) : "—"}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : ""}</details>` : "";
+  const pv = gk.length ? `<div class="card avgc"><div class="mh"><b>${L("تكلفة الزيارة", "Cost per visit")}</b></div>
+    <div class="mstats">${gk.slice(0, 3).map((k) => `<div><b>${k0(Math.round(gv[k].cost / gv[k].units))}</b><span>${esc(groupName(k))}</span></div>`).join("")}</div>
+    ${gk.length > 3 ? `<p class="hint" style="margin:8px 0 0">${gk.slice(3).map((k) => `${esc(groupName(k))} ${k0(Math.round(gv[k].cost / gv[k].units))}`).join(" · ")}</p>` : ""}
+    <details style="margin-top:6px"><summary class="hint">${L("شهر بشهر", "Month by month")}</summary>
+    ${(r.closes || []).length ? `<div class="scroll" style="margin-top:10px"><table class="mt"><thead><tr><th>${L("الشهر", "Month")}</th>${gk.map((k) => `<th>${esc(groupName(k))}</th>`).join("")}</tr></thead><tbody>${r.closes.map((c) => `<tr><td>${esc(monthName(c.month))}</td>${gk.map((k) => { const v = c.byGroup?.[k]; return `<td>${v && v.units && v.cost > 0 ? sar(Math.round((v.cost / v.units) * 100) / 100) : "—"}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : ""}</details></div>` : "";
   // the Peace of Mind package: what its members paid, what their orders outside garden care cost, and what is left
   const pk = r.peace, pkc = pk ? `<button class="card avgc" data-peace><div class="mh"><b>${L("باقة راحة البال", "Peace of Mind package")}</b><span class="pill">${L(`${pk.members.length} مشتركين`, `${pk.members.length} members`)}</span></div>
     <div class="mstats"><div><b>${k0(pk.paid)}</b><span>${L("المدفوع", "Paid")}</span></div><div><b>${k0(pk.spent)}</b><span>${L("المصروف", "Spent")}</span></div><div><b class="${pk.paid - pk.spent < 0 ? "neg" : ""}">${k0(pk.paid - pk.spent)}</b><span>${L("المتبقي", "Left")}</span></div></div></button>` : "";
@@ -984,9 +986,8 @@ async function viewMonths() {
   const trendCard = fo("mTrend") + `<summary><h3>${L("الدخل والمصروف شهر بشهر", "Income and expenses month by month")}</h3></summary>
     <div class="bars">${trend.map((x) => `<div class="bcol" title="${esc(monthName(x.month))}"><div class="bp"><i class="bi" style="height:${(x.income / tmax) * 100}%"></i><i class="be" style="height:${(x.spent / tmax) * 100}%"></i></div><small>${esc(monthName(x.month).split(" ")[0])}</small></div>`).join("")}</div>
     <div class="lg" style="margin-top:8px"><span><i style="background:var(--green-2)"></i>${L("الدخل", "Income")}</span><span><i style="background:var(--gold)"></i>${L("المصروف", "Expenses")}</span></div></details>`;
-  const money = `<h3 class="msec">${L("المتوسطات", "Averages")}</h3><div class="two-col eq" style="margin-top:0">${avg}${pv}</div>
-    <h3 class="msec">${L("الإجمالي", "Totals")}</h3><div class="two-col eq" style="margin-top:0">${all}${pkc}</div>
-    <div class="bar msec" style="margin-bottom:8px"><h3 style="margin:0">${L("الإنفوقرافيك", "Charts")}</h3><div class="chips">${[["m", L("هالشهر", "This month")], ["3", L("آخر 3 شهور", "Last 3 months")], ["all", L("منذ البداية", "Since the start")]].map(([k, t]) => `<button class="chip" data-mper="${k}" aria-pressed="${S.mper === k}">${t}</button>`).join("")}</div></div>
+  const money = `<div class="two-col eq" style="margin-top:0">${avg}${pv}${all}${pkc}</div>
+    <div class="chips" style="margin:16px 0 10px">${[["m", L("هالشهر", "This month")], ["3", L("آخر 3 شهور", "Last 3 months")], ["all", L("منذ البداية", "Since the start")]].map(([k, t]) => `<button class="chip" data-mper="${k}" aria-pressed="${S.mper === k}">${t}</button>`).join("")}</div>
     <div class="two-col eq" style="margin-top:0">${catCard("inc", add("incCat"))}${catCard("exp", add("expCat"))}</div>
     <div style="margin-top:12px">${trendCard}</div>`;
   $("#mBody").onclick = (e) => {
@@ -1557,7 +1558,7 @@ async function refreshBoot() {
     // back on the screen this device was on last; with nothing saved, the expenses awaiting approval come first as before
     let v = null;
     try { v = JSON.parse(localStorage.getItem("darak_fin_view") || "null"); } catch { /* none */ }
-    if (v && ["months", "exp", "cust", "inc", "top", "clist", "prod", "stock", "set"].includes(v.tab)) Object.assign(S, { tab: v.tab, month: v.month || "", expMo: v.expMo || "", incMo: v.incMo || "" }), (expFilter = v.f === "pending" ? "pending" : "all");
+    if (v && ["months", "exp", "cust", "inc", "top", "clist", "prod", "stock", "set"].includes(v.tab)) Object.assign(S, { tab: v.tab, month: /^\d{4}-\d{2}$/.test(v.month || "") ? v.month : "", expMo: v.expMo || "", incMo: v.incMo || "" }), (expFilter = v.f === "pending" ? "pending" : "all");
     else if (pendingCount) S.tab = "exp", expFilter = "pending";
     const cl = /^#c=(\d{9,15})$/.exec(location.hash);
     if (cl) { S.tab = "clist"; history.replaceState(null, "", location.pathname); }
