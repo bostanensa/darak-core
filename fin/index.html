@@ -439,6 +439,7 @@ function prodForm(p) {
 const AKINDS = [["equip", L("معدات تشغيلية", "Operating equipment")], ["hand", L("عدة يدوية", "Hand tools")], ["vehicle", L("سيارات", "Vehicles")], ["admin", L("أصول إدارية", "Administrative assets")], ["tech", L("أصول تقنية", "Technology assets")]];
 // what the asset's record says about the way it is run: past its life, out early, or costly to keep
 function aSignal(x) {
+  if (x.status === "lost") return `<span class="pill bad">${L("مفقود", "Lost")}</span>`;
   if (x.status === "retired") return x.used < x.life ? `<span class="pill bad">${L("خرج قبل عمره", "Out before its life")}</span>` : `<span class="pill">${L("خارج الخدمة", "Out of service")}</span>`;
   if (x.maint > x.cost * 0.5) return `<span class="pill wait">${L("صيانته عالية", "High upkeep")}</span>`;
   if (x.used > x.life) return `<span class="pill">${L("تجاوز عمره", "Past its life")} ✓</span>`;
@@ -452,7 +453,7 @@ async function viewAssets() {
   if (S.tab !== "assets") return;
   if (!r.ok) { $("#aBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   S.assetRows = r.rows;
-  const on = r.rows.filter((x) => x.status === "active");
+  const on = r.rows.filter((x) => x.status === "active"), lost = r.rows.filter((x) => x.status === "lost"), lostVal = lost.reduce((t, x) => t + x.loss, 0);
   const tCost = on.reduce((t, x) => t + x.cost, 0), tBook = on.reduce((t, x) => t + x.book, 0), tMaint = r.rows.reduce((t, x) => t + x.maint, 0);
   const f = r.fixed, fixedRows = [[L("إهلاك الأصول التشغيلية", "Operating asset depreciation"), f.dep], [L("إهلاك الأصول الإدارية والتقنية", "Administrative and technology depreciation"), f.depAdmin],
     f.payroll ? [L("الرواتب", "Salaries"), f.payroll] : [L("الموارد البشرية · متوسط 3 شهور", "Human resources · 3-month average"), f.wages], [L("السكن · متوسط 3 شهور", "Housing · 3-month average"), f.housing], ...f.recur.map((x) => [x.name, x.amount])].filter((x) => x[1]);
@@ -463,7 +464,8 @@ async function viewAssets() {
   const kpis = `<div class="kpis"><div class="kpi"><span>${L("قيمة الشراء", "Purchase value")}</span><b>${sar(tCost)}</b><small class="hint">${L(`${on.length} أصل شغال`, `${on.length} in service`)}</small></div>
     <div class="kpi"><span>${L("القيمة الحالية", "Book value")}</span><b>${sar(tBook)}</b></div>
     <div class="kpi"><span>${L("إهلاك هذا الشهر", "This month's depreciation")}</span><b>${sar(f.dep)}</b></div>
-    <div class="kpi"><span>${L("الصيانة", "Maintenance")}</span><b>${sar(tMaint)}</b></div></div>`;
+    <div class="kpi"><span>${L("الصيانة", "Maintenance")}</span><b>${sar(tMaint)}</b></div>
+    <div class="kpi"><span>${L("المفقود", "Lost")}</span><b>${sar(lostVal)}</b><small class="hint">${L(`${lost.length} أصل`, `${lost.length} assets`)}</small></div></div>`;
   const fixed = `<div class="card"><h3>${L("التكاليف الثابتة بالشهر", "Fixed costs a month")}</h3>${fixedRows.map(([n, v]) => `<div class="hrow"><div class="nm">${esc(n)}</div><div></div><div class="val">${sar(v)}</div></div>`).join("")}
     <div class="hrow" style="border-top:1px solid var(--line);padding-top:8px;margin-top:4px"><div class="nm"><b>${L("المجموع", "Total")}</b></div><div></div><div class="val"><b>${sar(fixedTot)}</b></div></div></div>`;
   const est = `<div class="card"><h3>${L("تقدير أصل جديد", "Estimate a new asset")}</h3>
@@ -501,14 +503,14 @@ function assetForm(x = null) {
       <label class="f"><span>${L("الإهلاك الشهري %", "Monthly depreciation %")}</span><input class="num" id="rt" inputmode="decimal" value="${x?.rate ?? 3.5}" required></label></div>
     <label class="f"><span>${L("رقم المصروف (الفاتورة)", "Expense number (invoice)")}</span><input class="num" id="en" inputmode="numeric" value="${x?.expenseNo ?? ""}" placeholder="47"></label>
     <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="gd" ${x ? (x.garden ? "checked" : "") : "checked"}> ${L("يحسب في متوسط الحديقة", "Counts in the garden average")}</label>
-    <div class="two"><label class="f"><span>${L("الحالة", "Status")}</span><select id="stt"><option value="active">${L("شغال", "In service")}</option><option value="retired" ${x?.status === "retired" ? "selected" : ""}>${L("خارج الخدمة", "Out of service")}</option></select></label>
-      <label class="f" id="roBox"><span>${L("تاريخ الخروج", "Out on")}</span><input type="date" id="ro" max="${S.today}" value="${x?.retiredOn || S.today}"></label></div>
+    <div class="two"><label class="f"><span>${L("الحالة", "Status")}</span><select id="stt"><option value="active">${L("شغال", "In service")}</option><option value="retired" ${x?.status === "retired" ? "selected" : ""}>${L("خارج الخدمة", "Out of service")}</option><option value="lost" ${x?.status === "lost" ? "selected" : ""}>${L("مفقود", "Lost")}</option></select></label>
+      <label class="f" id="roBox"><span id="roL">${L("تاريخ الخروج", "Out on")}</span><input type="date" id="ro" max="${S.today}" value="${x?.retiredOn || S.today}"></label></div>
     <label class="f"><span>${L("ملاحظة", "Note")}</span><input id="nt" maxlength="600" value="${esc(x?.note || "")}"></label>
     ${x?.maintDocs?.length ? `<details class="card" style="margin:0 0 12px"><summary><b>${L("الصيانة", "Maintenance")}</b> · ${sar(x.maint)}</summary><div class="list" style="margin-top:8px">${x.maintDocs.map((y) => `<div class="row"><span class="who">${esc(y.note || y.ref)}</span><span class="amt">${sar(y.amount)}</span><span class="sub">${dayLabel(y.date)} · <bdi class="num">${esc(y.ref)}</bdi></span></div>`).join("")}</div></details>` : ""}
     <p class="err" id="er"></p>
     <div class="acts"><button class="btn" id="sv">${L("حفظ", "Save")}</button><button type="button" class="btn quiet grow" id="cx">${L("إلغاء", "Cancel")}</button>${x ? `<button type="button" class="btn danger" id="dl">${L("حذف", "Delete")}</button>` : ""}</div></form>`;
   d.showModal();
-  const ro = () => ($("#roBox").hidden = $("#stt").value !== "retired");
+  const ro = () => { const v = $("#stt").value; $("#roBox").hidden = v === "active"; $("#roL").textContent = v === "lost" ? L("تاريخ الفقد", "Lost on") : L("تاريخ الخروج", "Out on"); };
   ro(); $("#stt").onchange = ro;
   $("#kd").onchange = () => { if (!x) $("#gd").checked = !["admin", "tech"].includes($("#kd").value); };
   $("#cx").onclick = () => d.close();
