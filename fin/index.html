@@ -56,6 +56,7 @@ main{max-width:980px;margin:0 auto;padding:18px 16px 110px;min-height:60vh}
 .sic{width:38px;height:38px;flex:none;background:#fff;border-radius:9px;padding:3px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
 .sname{display:flex;align-items:center;gap:10px}
 .ich{padding:4px;line-height:0;border-radius:12px}
+table.stk tr{cursor:pointer}table.stk .sic{width:30px;height:30px}table.stk td:first-child{white-space:normal;min-width:130px}
 .ich[aria-pressed="true"] .sic{box-shadow:0 0 0 2px var(--gold)}
 .chip{border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:6px 14px;font-size:14px}
 .chip[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
@@ -630,16 +631,15 @@ async function viewStock() {
   const sellable = rows.filter((x) => x.onHand > 0 && price(x) != null && x.unitCost != null);
   const sale = sellable.reduce((t, x) => t + price(x) * x.onHand, 0), saleCost = sellable.reduce((t, x) => t + x.unitCost * x.onHand, 0);
   const out = rows.filter((x) => x.onHand <= 0).length;
-  const days = (x) => (x.out30 > 0 && x.onHand > 0 ? Math.floor(x.onHand / (x.out30 / 30)) : null);
-  const margin = (x) => { const p = price(x); return p && x.unitCost != null ? Math.round(((p - x.unitCost) / p) * 100) : null; };
+    const margin = (x) => { const p = price(x); return p && x.unitCost != null ? Math.round(((p - x.unitCost) / p) * 100) : null; };
   const pct = (n) => `<bdi class="num">${n}%</bdi>`;
   $("#sBody").innerHTML = `<div class="kpis"><div class="kpi"><span>${L("قيمة المخزون", "Stock value")}</span><b>${sar(val)}</b>${noCost ? `<small class="hint">${noCost} ${L("بدون سعر", "without a price")}</small>` : ""}</div>
       <div class="kpi"><span>${L("لو انباع كله", "If all sold")}</span><b>${sar(Math.round(sale * 100) / 100)}</b>${sale ? `<small class="hint">${L("ربح", "Profit")} ${sar(Math.round((sale - saleCost) * 100) / 100)} · ${pct(Math.round(((sale - saleCost) / sale) * 100))}</small>` : ""}</div>
       <div class="kpi"><span>${L("الأصناف", "Items")}</span><b>${k0(rows.length)}</b><small class="hint">${out} ${L("نافد", "out of stock")}</small></div>
       <div class="kpi"><span>${L("صُرف آخر 30 يوم", "Out in the last 30 days")}</span><b>${k0(rows.filter((x) => x.out30 > 0).length)} ${L("صنف", "items")}</b></div></div>
-    <div class="list">${rows.map((x) => { const m = margin(x), dd = days(x); return `<button class="row" data-st="${x.id}"><span class="who sname">${sIcon(x.icon)}${esc(x.name)}</span>
-      <span class="amt"><bdi class="num">${n2(x.onHand)}</bdi> ${esc(x.unit)}<small class="hint">${x.value != null ? `${sar(x.value)}${val ? ` · ${pct(Math.round((x.value / val) * 100))}` : ""}` : L("بدون سعر", "No price")}</small></span>
-      <span class="sub">${[x.unitCost != null ? `${sar(x.unitCost)} ${L("للوحدة", "each")}` : "", m != null ? `${L("هامش", "Margin")} ${pct(m)}` : "", x.out30 ? `${L("صُرف", "Out")} <bdi class="num">${n2(x.out30)}</bdi>${dd != null ? ` · ${L("يكفي", "Lasts")} ~<bdi class="num">${dd}</bdi> ${L("يوم", "days")}` : ""}` : "", x.perSale > 1 ? `${L("البيعة", "A sale")} = <bdi class="num">${n2(x.perSale)}</bdi> ${esc(x.unit)}` : "", x.productId ? esc(prodName(x.productId)) : ""].filter(Boolean).join(" · ") || "&nbsp;"}</span></button>`; }).join("") || `<div class="empty">${L("ما فيه أصناف", "No items")}</div>`}</div>`;
+    ${rows.length ? `<div class="card" style="padding-inline:0"><div class="scroll"><table class="mt stk"><thead><tr><th>${L("الصنف", "Item")}</th><th>${L("المتوفر", "On hand")}</th><th>${L("المصروف", "Used")}</th><th>${L("الشراء", "Cost")}</th><th>${L("البيع", "Sale")}</th><th>${L("الهامش", "Margin")}</th><th>${L("من المخزون", "Of stock")}</th></tr></thead>
+      <tbody>${rows.map((x) => { const m = margin(x), p = price(x); return `<tr data-st="${x.id}"><td><span class="sname">${sIcon(x.icon)}${esc(x.name)}</span></td><td class="num">${n2(x.onHand)} ${esc(x.unit)}</td><td class="num">${n2(x.outAll)}</td>
+        <td class="num">${x.unitCost != null ? n2(x.unitCost) : "—"}</td><td class="num">${p != null ? n2(Math.round(p * 100) / 100) : "—"}</td><td class="num">${m != null ? `${m}%` : "—"}</td><td class="num">${val && x.value ? `${Math.round((x.value / val) * 100)}%` : "—"}</td></tr>`; }).join("")}</tbody></table></div></div>` : `<div class="empty">${L("ما فيه أصناف", "No items")}</div>`}`;
   $("#sBody").onclick = (e) => { const b = e.target.closest("[data-st]"); if (b) stockView(S.stockRows.find((x) => x.id === b.dataset.st)); };
 }
 const prodName = (id) => { const p = (S.prodRows || []).find((x) => x.id === id); return p ? (EN ? p.en || p.ar : p.ar) : ""; };
