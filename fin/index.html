@@ -131,6 +131,9 @@ button.row:hover{background:var(--mist)}
 .dlab{display:flex;gap:2px;font-size:11px;color:var(--muted);margin-top:4px}
 .dlab span{flex:1;text-align:center;min-width:0}
 details.card>summary{cursor:pointer;list-style-position:inside}
+details.fold>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px}details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary h3{margin:0}details.fold>summary::after{content:"▾";color:var(--muted);font-size:14px;transition:transform .15s}details.fold:not([open])>summary::after{transform:rotate(90deg)}
+details.fold[open]>summary{margin-bottom:10px}
 .two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;align-items:start}.two-col>.card{margin-bottom:0}.two-col.eq{align-items:stretch;margin-top:12px}.hrow .val{text-align:end}
 .kpi small{display:block;margin-top:2px}
 .scroll{overflow-x:auto}
@@ -353,6 +356,11 @@ function draw() {
   try { localStorage.setItem("darak_fin_view", JSON.stringify({ tab: S.tab, month: S.month, expMo: S.expMo, incMo: S.incMo, f: expFilter })); } catch { /* not kept */ }
   return ({ months: () => (S.month === "garden" ? viewGarden() : S.month === "peace" ? viewPeace() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, top: viewTop, clist: () => CAT.customers(), prod: viewProd, stock: viewStock, assets: viewAssets, rent: viewRent, hr: viewHr, set: viewSet })[S.tab]();
 }
+// a card that folds: its title stays and the rest hides; each one's state is kept on this device
+const FOLD_KEY = "darak_fin_fold";
+const folds = (() => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) || "{}"); } catch { return {}; } })();
+const fo = (k, def = true, style = "") => `<details class="card fold" data-fold="${k}" ${(folds[k] ?? def) ? "open" : ""}${style ? ` style="${style}"` : ""}>`;
+document.addEventListener("toggle", (e) => { const d = e.target; if (!d.dataset || !d.dataset.fold) return; folds[d.dataset.fold] = d.open; try { localStorage.setItem(FOLD_KEY, JSON.stringify(folds)); } catch { /* not kept */ } }, true);
 // the customers and the product catalogue live in cat.js (moved from the operations page); it tells this page when a save changed them
 CAT.on = (t) => S.tab === t;
 CAT.after = () => { live.clear(); forget(); if (S.tab === "prod") viewProd(); };
@@ -386,14 +394,14 @@ async function viewTop() {
       <div class="mstats"><div><b>${k0(Math.round(med))}</b><span>${L("الوسيط", "Median")}</span></div><div><b>${Math.round((rep / n) * 100)}%</b><span>${L("طلبوا أكثر من مرة", "Ordered again")}</span></div><div><b>${pct(sumOf(rows.slice(0, 10)))}%</b><span>${L("حصة أعلى 10", "Top 10 share")}</span></div></div>
       <p class="hint" style="text-align:center;margin:10px 0 0"><bdi class="num">${Math.round(total).toLocaleString("en-US")}</bdi> ÷ <bdi class="num">${n}</bdi> ${L("عميل", "customers")} · <bdi class="num">${orders}</bdi> ${L("طلب", "orders")}</p></div>
     <div class="two-col eq">
-      <div class="card"><h3>${L("مين يجيب الدخل", "Where the income comes from")}</h3>
+      ${fo("tIncome")}<summary><h3>${L("مين يجيب الدخل", "Where the income comes from")}</h3></summary>
         <div class="stk">${grp.map((g) => `<i style="width:${pct(g[1])}%;background:${g[2]}" title="${esc(g[0])}"></i>`).join("")}</div>
         <div class="lg">${grp.map((g) => `<span><i style="background:${g[2]}"></i>${g[0]} <b>${pct(g[1])}%</b></span>`).join("")}</div>
         <h3 style="margin-top:16px">${L("آخر دفع", "Last paid")}</h3>
         <div class="stk">${rec.map((x) => `<i style="width:${(x.n / n) * 100}%;background:${x.c}"></i>`).join("")}</div>
-        <div class="lg">${rec.map((x) => `<span><i style="background:${x.c}"></i>${x.t} <b>${x.n}</b></span>`).join("")}</div></div>
-      <div class="card"><h3>${L("شرائح العملاء حسب المدفوع", "Customers by total paid")}</h3>
-        <div class="bnd">${bands.map((b) => hb(`<bdi class="num">${b.t}</bdi>`, (b.n / maxN) * 100, "var(--green-2)", `<b>${b.n}</b> · ${pct(b.v)}%`)).join("")}</div></div>
+        <div class="lg">${rec.map((x) => `<span><i style="background:${x.c}"></i>${x.t} <b>${x.n}</b></span>`).join("")}</div></details>
+      ${fo("tBands")}<summary><h3>${L("شرائح العملاء حسب المدفوع", "Customers by total paid")}</h3></summary>
+        <div class="bnd">${bands.map((b) => hb(`<bdi class="num">${b.t}</bdi>`, (b.n / maxN) * 100, "var(--green-2)", `<b>${b.n}</b> · ${pct(b.v)}%`)).join("")}</div></details>
     </div>
     <h3 style="margin:16px 0 8px">${L("العملاء", "Customers")}</h3>${tbl([
     ["#", (c, i) => i + 1, 1], [L("العميل", "Customer"), (c) => esc(c.name), 0, "wr"], [L("الرمز", "Code"), (c) => `<bdi class="num">${esc(c.code || "—")}</bdi>`, 0, "hm"],
@@ -478,27 +486,27 @@ async function viewProd() {
       <div class="mstats"><div><b>${k0(Math.round(avg((p) => p.diff)))}</b><span>${L("متوسط الفرق", "Average difference")}</span></div><div><b>${best ? r1(best.margin) + "%" : "—"}</b><span>${L("أعلى هامش", "Highest margin")}</span></div><div><b class="${worst && worst.margin < 0 ? "neg" : ""}">${worst ? r1(worst.margin) + "%" : "—"}</b><span>${L("أقل هامش", "Lowest margin")}</span></div></div>
       <p class="hint" style="text-align:center;margin:10px 0 0">${best ? `${L("الأعلى", "Highest")}: ${esc(EN ? best.en || best.ar : best.ar)} · ${L("الأقل", "Lowest")}: ${esc(EN ? worst.en || worst.ar : worst.ar)}` : ""}</p></div>
     <div class="two-col eq">
-      <div class="card"><h3>${L("الهامش حسب القسم", "Margin by department")}</h3>
-        <div class="bnd">${secs.map((x) => hb(esc(x.t), (Math.max(x.m, 0) / maxM) * 100, x.m < 20 ? "var(--danger)" : "var(--green-2)", `<b>${r1(x.m)}%</b> · ${x.n}`)).join("")}</div></div>
-      <div class="card"><h3>${L("توزيع الهوامش", "How margins spread")}</h3>
+      ${fo("pSec")}<summary><h3>${L("الهامش حسب القسم", "Margin by department")}</h3></summary>
+        <div class="bnd">${secs.map((x) => hb(esc(x.t), (Math.max(x.m, 0) / maxM) * 100, x.m < 20 ? "var(--danger)" : "var(--green-2)", `<b>${r1(x.m)}%</b> · ${x.n}`)).join("")}</div></details>
+      ${fo("pSpread")}<summary><h3>${L("توزيع الهوامش", "How margins spread")}</h3></summary>
         <div class="stk">${bands.filter((b) => b.n).map((b) => `<i style="width:${(b.n / nc) * 100}%;background:${b.c}"></i>`).join("")}</div>
         <div class="lg">${bands.map((b) => `<span><i style="background:${b.c}"></i>${b.t} <b>${b.n}</b></span>`).join("")}</div>
         <h3 style="margin-top:16px">${L("المنتجات الظاهرة", "Visible products")}</h3>
         <div class="stk">${cover.map((x) => `<i style="width:${(x[1] / coverN) * 100}%;background:${x[2]}"></i>`).join("")}</div>
-        <div class="lg">${cover.map((x) => `<span><i style="background:${x[2]}"></i>${x[0]} <b>${x[1]}</b></span>`).join("")}</div></div>
+        <div class="lg">${cover.map((x) => `<span><i style="background:${x[2]}"></i>${x[0]} <b>${x[1]}</b></span>`).join("")}</div></details>
     </div>` : "";
-  const calc = `<div class="card" style="margin-top:12px"><h3>${L("حاسبة السعر", "Price calculator")}</h3>
+  const calc = `${fo("cPrice", false, "margin-top:12px")}<summary><h3>${L("حاسبة السعر", "Price calculator")}</h3></summary>
       <label class="f"><span>${L("منتج", "Product")}</span><select id="cP"><option value="">—</option>${live.map((p) => `<option value="${p.id}">${esc(EN ? p.en || p.ar : p.ar)}</option>`).join("")}</select></label>
       <div class="two"><label class="f"><span>${L("التكلفة", "Cost")}</span><input class="num" id="cC" inputmode="decimal"></label><label class="f"><span>${L("سعر البيع", "Selling price")}</span><input class="num" id="cS" inputmode="decimal"></label></div>
       <label class="f"><span>${L("الهامش اللي تبيه %", "Target margin %")}</span><input class="num" id="cM" inputmode="decimal" placeholder="35"></label>
-      <div class="mstats" id="cOut"></div></div>
-    <div class="card" style="margin-top:12px"><h3>${L("حاسبة المبيعات", "Sales calculator")}</h3>
+      <div class="mstats" id="cOut"></div></details>
+    ${fo("cSales", false, "margin-top:12px")}<summary><h3>${L("حاسبة المبيعات", "Sales calculator")}</h3></summary>
       <div class="cl hd"><div>${L("المنتج", "Product")}</div><div>${L("العدد بالشهر", "A month")}</div><div>${L("السعر", "Price")}</div><div>${L("التكلفة", "Cost")}</div><div></div></div>
       <div id="sLines"></div>
       <button type="button" class="btn ghost" id="sAdd">+ ${L("منتج", "Product")}</button>
       <div class="two" style="margin-top:12px"><label class="f"><span>${L("كم شهر", "Months")}</span><input class="num" id="sM" inputmode="numeric" value="${S.sc.months}"></label><label class="f"><span>${L("النمو الشهري %", "Monthly growth %")}</span><input class="num" id="sG" inputmode="decimal" value="${S.sc.growth}"></label></div>
       <label class="f"><span>${L("التكاليف الثابتة بالشهر", "Fixed costs a month")}</span><input class="num" id="sF" inputmode="decimal" value="${S.sc.fixed ?? ""}" placeholder="0"></label>
-      <div id="sOut"></div></div>`;
+      <div id="sOut"></div></details>`;
   $("#pBody").innerHTML = head + calc + `<h3 style="margin:16px 0 8px">${L("المنتجات", "Products")}</h3>` + Object.entries(byBrand).map(([b, rows]) => `<div class="bar" style="margin:16px 0 8px"><h3 style="margin:0">${esc(brandName(b))}</h3><button class="btn quiet" data-ebrand="${esc(b)}">${L("تعديل البراند", "Edit brand")}</button><button class="btn ghost" data-addp="${esc(b)}">+ ${L("منتج", "Product")}</button></div>${tbl([
     [L("المنتج", "Product"), (p) => `${esc(EN ? p.en || p.ar : p.ar)} ${p.kind === "sub" ? `<span class="pill sky">${L("اشتراك", "Subscription")}</span>` : ""}${p.active ? "" : ` <span class="pill off">${L("مخفي", "Hidden")}</span>`}`, 0, "wr"],
     [L("القسم", "Department"), (p) => esc(secName(p.sectionId)) || "—", 0, "hm"],
