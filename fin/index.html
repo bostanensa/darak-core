@@ -52,6 +52,7 @@ main{max-width:980px;margin:0 auto;padding:18px 16px 110px;min-height:60vh}
 .bar h2{font-size:20px;font-weight:600;margin:0;margin-inline-end:auto}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .cgl{font-size:12px;color:var(--muted);margin:10px 0 6px}
+.subsum{display:flex;flex-wrap:wrap;gap:8px 18px;padding:10px 2px 0;color:var(--muted);font-size:14px}.subsum b{color:var(--ink);font-weight:600}.subsum .sw,table.dt .sw{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:middle}
 .isub{padding:10px 16px 6px;margin:0}.isub .sw{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:middle}
 .sic{width:38px;height:38px;flex:none;background:#fff;border-radius:9px;padding:3px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
 .sname{display:flex;align-items:center;gap:10px}
@@ -133,6 +134,11 @@ table.mt{width:100%;border-collapse:collapse;font-size:14.5px}
 table.mt th,table.mt td{padding:9px 10px;text-align:start;border-top:1px solid var(--line);white-space:nowrap}
 table.mt th{color:var(--muted);font-weight:500;font-size:13px}
 table.mt tr.tot td{background:var(--mist)}
+.tw{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);margin:8px 0 12px}
+table.dt td{vertical-align:middle}table.dt th:first-child,table.dt td:first-child{padding-inline-start:14px}
+table.dt tbody tr[data-exp],table.dt tbody tr[data-inc],table.dt tbody tr[data-prod],table.dt tbody tr[data-as],table.dt tbody tr[data-ls],table.dt tbody tr[data-hr]{cursor:pointer}
+table.dt tbody tr:hover{background:var(--mist)}table.dt th.n,table.dt td.n{text-align:end}
+details.catg .tw{margin:10px 0 0;border:0;border-radius:0;background:none}
 .teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
 .team{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
 .team b{font-size:16px}
@@ -284,6 +290,10 @@ const S = { cats: [], items: [], assets: [], people: [], teams: [], sections: []
 const digits = (v) => String(v ?? "").replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[۰-۹]/g, (c) => "۰۱۲۳۴۵۶۷۸۹".indexOf(c)).replace(/٫/g, ".").replace(/[,،\s]/g, "");
 const dark = () => document.documentElement.dataset.theme === "dark";
 const n2 = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
+// every list on the main tabs is one table: cols = [heading, cell(x), number column?], at(x) gives the row's click attribute
+const tbl = (cols, rows, at = () => "", empty = "") => rows.length ? `<div class="scroll tw"><table class="mt dt"><thead><tr>${cols.map(([h, , n]) => `<th${n ? ' class="n"' : ""}>${h}</th>`).join("")}</tr></thead>
+  <tbody>${rows.map((x, i) => `<tr ${at(x)}>${cols.map(([, f, n]) => (n ? `<td class="n"><bdi class="num">${f(x, i)}</bdi></td>` : `<td>${f(x, i)}</td>`)).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="empty">${empty || "—"}</div>`;
+const clip = (t, n = 40) => { t = String(t || ""); return esc(t.length > n ? t.slice(0, n) + "…" : t); };
 const sar = (n) => `<bdi class="num">${n2(n)}</bdi> ${L("ر.س", "SAR")}`;
 const catOf = (id) => S.cats.find((c) => c.id === id);
 const catName = (id) => { const c = catOf(id); return c ? (EN ? c.en || c.ar : c.ar) : L("بدون بند", "Uncategorised"); };
@@ -341,10 +351,10 @@ async function viewTop() {
   if (!r.ok) { $("#tBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   if (!r.rows.length) { $("#tBody").innerHTML = `<div class="empty">${L("ما فيه مدفوعات مسجلة", "No payments on record")}</div>`; return; }
   const total = r.rows.reduce((s, c) => s + c.spent, 0), orders = r.rows.reduce((s, c) => s + c.orders, 0);
-  $("#tBody").innerHTML = `<p class="hint">${r.rows.length} ${L("عميل", "customers")} · ${orders} ${L("طلب", "orders")} · ${sar(total)}</p><div class="list">${r.rows.map((c, i) => `<div class="row">
-    <span class="who"><bdi class="num hint">${i + 1}.</bdi> ${esc(c.name)} <span class="hint num">${esc(c.code || "")}</span></span>
-    <span class="amt">${sar(c.spent)}</span>
-    <span class="sub">${c.orders} ${L("طلب", "orders")}${c.last ? ` · ${L("آخر دفع", "last paid")} <bdi class="num">${esc(c.last)}</bdi>` : ""}</span></div>`).join("")}</div>`;
+  $("#tBody").innerHTML = `<p class="hint">${r.rows.length} ${L("عميل", "customers")} · ${orders} ${L("طلب", "orders")} · ${sar(total)}</p>${tbl([
+    ["#", (c, i) => i + 1, 1], [L("العميل", "Customer"), (c) => esc(c.name)], [L("الرمز", "Code"), (c) => `<bdi class="num">${esc(c.code || "—")}</bdi>`],
+    [L("الطلبات", "Orders"), (c) => n2(c.orders), 1], [L("المدفوع", "Paid"), (c) => n2(c.spent), 1], [L("آخر دفع", "Last paid"), (c) => (c.last ? `<bdi class="num">${esc(c.last)}</bdi>` : "—")],
+    [L("من الدخل", "Share"), (c) => (total ? `${Math.round((c.spent / total) * 1000) / 10}%` : "—"), 1]], r.rows)}`;
 }
 // ---------- products: the selling price (from the platform), Darak's cost and the difference ----------
 async function viewProd() {
@@ -356,10 +366,13 @@ async function viewProd() {
   S.prodRows = r.rows;
   const byBrand = {};
   for (const p of r.rows) (byBrand[p.brandId] ??= []).push(p);
-  $("#pBody").innerHTML = Object.entries(byBrand).map(([b, rows]) => `<div class="day"><span>${esc(brandName(b))}</span></div><div class="list">${rows.map((p) => `<button class="row" data-prod="${p.id}">
-    <span class="who">${esc(EN ? p.en || p.ar : p.ar)} ${p.kind === "sub" ? `<span class="pill sky">${L("اشتراك", "Subscription")}</span>` : p.kind === "sale" ? `<span class="pill">${L("بيع", "Sale")}</span>` : ""} ${p.active ? "" : `<span class="pill off">${L("مخفي", "Hidden")}</span>`}</span>
-    <span class="amt">${p.kind === "sub" ? "" : p.diff == null ? `<span class="pill wait">${L("بدون تكلفة", "No cost")}</span>` : diffPill(p.diff)}${p.margin != null ? `<small class="hint"><bdi class="num">${p.margin}%</bdi></small>` : ""}</span>
-    <span class="sub">${L("البيع", "Sells at")} ${p.priceFrom ? L("من ", "from ") : ""}${sar(p.price)}${p.cost != null ? ` · ${L("التكلفة", "Costs")} ${sar(p.cost)}` : ""}</span></button>`).join("")}</div>`).join("");
+  $("#pBody").innerHTML = Object.entries(byBrand).map(([b, rows]) => `<div class="day"><span>${esc(brandName(b))}</span></div>${tbl([
+    [L("المنتج", "Product"), (p) => `${esc(EN ? p.en || p.ar : p.ar)} ${p.kind === "sub" ? `<span class="pill sky">${L("اشتراك", "Subscription")}</span>` : ""}${p.active ? "" : ` <span class="pill off">${L("مخفي", "Hidden")}</span>`}`],
+    [L("القسم", "Department"), (p) => esc(secName(p.sectionId)) || "—"],
+    [L("البيع", "Sale"), (p) => `${p.priceFrom ? L("من ", "from ") : ""}${n2(p.price)}`, 1],
+    [L("التكلفة", "Cost"), (p) => (p.cost != null ? n2(p.cost) : "—"), 1],
+    [L("الفرق", "Difference"), (p) => (p.kind === "sub" ? "—" : p.diff == null ? `<span class="pill wait">${L("بدون تكلفة", "No cost")}</span>` : n2(p.diff)), 1],
+    [L("الهامش", "Margin"), (p) => (p.margin != null ? `${p.margin}%` : "—"), 1]], rows, (p) => `data-prod="${p.id}"`)}`).join("");
   $("#pBody").onclick = (e) => { const b = e.target.closest("[data-prod]"); if (b) prodForm(S.prodRows.find((p) => p.id === b.dataset.prod)); };
 }
 function prodForm(p) {
@@ -424,10 +437,9 @@ async function viewAssets() {
   const rate = `<div class="card"><h3>${L("نسبة الإهلاك لكل الأصول", "One rate for every asset")}</h3><div class="two"><label class="f"><span>${L("الإهلاك الشهري %", "Monthly depreciation %")}</span><input class="num" id="bR" inputmode="decimal" value="${on[0]?.rate ?? 3.5}"></label><div class="f" style="align-self:end"><button class="btn quiet" id="bRgo">${L("تطبيق على الأصول الشغالة", "Apply to assets in service")}</button></div></div></div>`;
   const groups = AKINDS.map(([k, n]) => [k, n, r.rows.filter((x) => x.kind === k)]).filter((g) => g[2].length);
   const list = groups.map(([k, n, xs]) => `<details class="card catg" open><summary><span class="nm">${esc(n)}</span><span class="pill num">${xs.length}</span><span class="hint">${sar(xs.filter((x) => x.status === "active").reduce((t, x) => t + x.thisMonth, 0))} / ${L("شهر", "mo")}</span></summary>
-    <div class="list">${xs.map((x) => `<button class="row" data-as="${x.id}"><span class="who">${esc(x.name)} ${aSignal(x)}</span>
-      <span class="amt">${sar(x.monthly)}<small class="hint">${L("الحالية", "Now")} ${sar(x.book)}</small></span>
-      <span class="sub">${sar(x.cost)} · <bdi class="num">${x.used}/${x.life}</bdi> ${L("شهر", "months")}${x.maint ? ` · ${L("صيانة", "Upkeep")} ${sar(x.maint)}` : ""}</span></button>`).join("")}</div></details>`).join("");
-  $("#aBody").innerHTML = kpis + `<div class="two-col"><div>${list || `<div class="list"><div class="empty">${L("ما فيه أصول", "No assets")}</div></div>`}</div><div>${fixed}${tech}${est}${rate}</div></div>`;
+    ${tbl([[L("الأصل", "Asset"), (x) => `${esc(x.name)} ${aSignal(x)}`], [L("التكلفة", "Cost"), (x) => n2(x.cost), 1], [L("الإهلاك بالشهر", "A month"), (x) => n2(x.monthly), 1],
+      [L("القيمة الحالية", "Now worth"), (x) => n2(x.book), 1], [L("العمر", "Life"), (x) => `<bdi class="num">${x.used}/${x.life}</bdi>`], [L("الصيانة", "Upkeep"), (x) => (x.maint ? n2(x.maint) : "—"), 1]], xs, (x) => `data-as="${x.id}"`)}</details>`).join("");
+  $("#aBody").innerHTML = kpis + `<div class="two-col"><div>${list || `<div class="empty">${L("ما فيه أصول", "No assets")}</div>`}</div><div>${fixed}${tech}${est}${rate}</div></div>`;
   const calc = () => {
     const c = Number(digits($("#eC").value)), p = Number(digits($("#eR").value)), o = $("#eOut").querySelectorAll("b");
     const ok = c > 0 && p > 0 && p <= 100, mo = ok ? (c * p) / 100 : 0;
@@ -496,9 +508,9 @@ async function viewRent() {
   $("#addLs").onclick = () => leaseForm();
   const on = r.rows.filter((x) => x.active);
   $("#lBody").innerHTML = `<div class="kpis"><div class="kpi"><span>${L("أماكن مستأجرة", "Places rented")}</span><b>${k0(on.length)}</b></div><div class="kpi"><span>${L("الإيجار بالشهر", "Rent a month")}</span><b>${sar(on.reduce((t, x) => t + x.rent, 0))}</b></div></div>
-    <div class="list">${r.rows.map((x) => `<button class="row" data-ls="${x.id}"><span class="who">${esc(x.name)} <span class="pill">${esc(L(...LKIND[x.kind]))}</span>${x.active ? "" : ` <span class="pill wait">${L("منتهي", "Ended")}</span>`}</span>
-      <span class="amt">${sar(x.rent)}<small class="hint">${L("بالشهر", "a month")}</small></span>
-      <span class="sub">${x.sectionId ? esc(secName(x.sectionId)) : L("عام", "General")}${x.startOn ? ` · ${L("من", "from")} ${dayLabel(x.startOn)}` : ""} · ${L("المدفوع", "Paid")} ${sar(x.paid)}</span></button>`).join("") || `<div class="empty">${L("ما فيه أماكن مستأجرة", "No rented places yet")}</div>`}</div>`;
+    ${tbl([[L("المكان", "Place"), (x) => `${esc(x.name)}${x.active ? "" : ` <span class="pill wait">${L("منتهي", "Ended")}</span>`}`], [L("النوع", "Kind"), (x) => esc(L(...LKIND[x.kind]))],
+      [L("القسم", "Department"), (x) => (x.sectionId ? esc(secName(x.sectionId)) : L("عام", "General"))], [L("من", "From"), (x) => (x.startOn ? dayLabel(x.startOn) : "—")],
+      [L("الإيجار بالشهر", "Rent a month"), (x) => n2(x.rent), 1], [L("المدفوع", "Paid"), (x) => n2(x.paid), 1]], r.rows, (x) => `data-ls="${x.id}"`, L("ما فيه أماكن مستأجرة", "No rented places yet"))}`;
   $("#lBody").onclick = (e) => { const b = e.target.closest("[data-ls]"); if (b) leaseForm(S.leases.find((x) => x.id === b.dataset.ls)); };
 }
 function leaseForm(x = null) {
@@ -547,9 +559,9 @@ async function viewHr() {
   const where = (x) => x.teams.length ? `<span class="pill">${x.teams.map((t) => esc(t.name) + (t.leader ? ` · ${L("قائد", "lead")}` : "")).join("، ")}</span>` : x.workerId ? `<span class="pill wait">${L("مو في فريق", "In no team")}</span>` : `<span class="pill wait">${L("مو في العمليات", "Not in operations")}</span>`;
   const free = r.workers.filter((w) => w.working && !w.linked);
   $("#hBody").innerHTML = `<div class="kpis"><div class="kpi"><span>${L("على رأس العمل", "Working")}</span><b>${k0(on.length)}</b></div><div class="kpi"><span>${L("الرواتب بالشهر", "Salaries a month")}</span><b>${sar(on.reduce((t, x) => t + x.salary, 0))}</b></div></div>
-    <div class="list">${r.rows.map((x) => `<button class="row" data-hr="${x.id}"><span class="who">${esc(x.name)} ${x.active ? where(x) : `<span class="pill">${L("منتهي", "Left")}</span>`}</span>
-      <span class="amt">${sar(x.salary)}<small class="hint">${x.cashPart ? `${L("كاش", "Cash")} ${n2(x.cashPart)}` : "&nbsp;"}</small></span>
-      <span class="sub">${esc(x.title || "—")}${x.sectionId ? ` · ${esc(secName(x.sectionId))}` : ""}${x.startOn ? ` · ${L("من", "from")} ${dayLabel(x.startOn)}` : ""}</span></button>`).join("") || `<div class="empty">${L("ما فيه موظفين", "No one yet")}</div>`}</div>
+    ${tbl([[L("الاسم", "Name"), (x) => `${esc(x.name)} ${x.active ? where(x) : `<span class="pill">${L("منتهي", "Left")}</span>`}`], [L("المسمى", "Position"), (x) => esc(x.title || "—")],
+      [L("القسم", "Department"), (x) => (x.sectionId ? esc(secName(x.sectionId)) : L("عام", "General"))], [L("من", "From"), (x) => (x.startOn ? dayLabel(x.startOn) : "—")],
+      [L("الراتب", "Salary"), (x) => n2(x.salary), 1], [L("منه كاش", "Cash"), (x) => (x.cashPart ? n2(x.cashPart) : "—"), 1]], r.rows, (x) => `data-hr="${x.id}"`, L("ما فيه موظفين", "No one yet"))}
     ${free.length ? `<div class="card" style="margin-top:14px"><h3>${L("في العمليات بدون راتب", "In operations with no salary")}</h3>${free.map((w) => `<div class="hrow"><div class="nm">${esc(w.name)}</div><div class="hint">${w.teams.map((t) => esc(t.name)).join("، ") || "—"}</div><div class="val"><button class="btn quiet" data-hrw="${w.id}">+ ${L("راتب", "Salary")}</button></div></div>`).join("")}</div>` : ""}`;
   $("#hBody").onclick = (e) => {
     const b = e.target.closest("[data-hr]"); if (b) return hrForm(S.hrRows.find((x) => x.id === b.dataset.hr));
@@ -934,7 +946,7 @@ async function viewExp() {
     const open = S.expCatOpen || "";
     $("#expBody").innerHTML = Object.entries(byCat).sort((a, b) => sum(b[1]) - sum(a[1])).map(([k, rows]) => `<details class="card catg" data-cg="${esc(k)}" ${open === k ? "open" : ""}><summary><span class="nm"><i class="sw" style="background:${catColor(k)}"></i>${esc(k === "-" ? L("بدون بند", "No category") : catName(k))}</span>
       <span class="hint"><bdi class="num">${rows.length}</bdi> ${L("حركة", "entries")}</span><b>${sar(sum(rows))}</b></summary>
-      <div class="list">${rows.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).map((x) => expRow(x, true)).join("")}</div></details>`).join("");
+      ${expTable(rows.slice().sort((a, b) => (a.date < b.date ? 1 : -1)), true)}</details>`).join("");
     $("#expBody").querySelectorAll("details").forEach((dt) => dt.addEventListener("toggle", () => { if (dt.open) S.expCatOpen = dt.dataset.cg; }));
     $("#expBody").onclick = (e) => { const b = e.target.closest("[data-exp]"); if (b) expView(S.expRows.find((x) => x.id === b.dataset.exp)); };
     return;
@@ -942,9 +954,19 @@ async function viewExp() {
   const byDay = {};
   for (const x of r.rows) (byDay[x.date] ??= []).push(x);
   $("#expBody").innerHTML = Object.entries(byDay).map(([d, rows]) => { const tot = rows.filter((x) => x.status === "approved").reduce((s, x) => s + x.amount, 0); return `<div class="day"><span>${dayLabel(d)}</span><span>${tot ? sar(tot) : ""}</span></div>
-    <div class="list">${rows.map(expRow).join("")}</div>`; }).join("");
+    ${expTable(rows, false)}`; }).join("");
   $("#expBody").onclick = (e) => { const b = e.target.closest("[data-exp]"); if (b) expView(S.expRows.find((x) => x.id === b.dataset.exp)); };
 }
+const expStatus = (x) => (x.status === "pending" ? `<span class="pill wait">${L("بانتظار اعتمادك", "Awaiting approval")}</span>` : x.status === "rejected" ? `<span class="pill bad">${L("مرفوض", "Rejected")}</span>` : "");
+const expTable = (rows, inCat) => tbl([
+  [L("التاريخ", "Date"), (x) => dayLabel(x.date)],
+  ...(inCat ? [] : [[L("البند", "Category"), (x) => esc(catName(x.categoryId))]]),
+  [L("البيان", "Details"), (x) => { const it = itemOf(x.itemId); return [it ? esc(it.name) + (x.qty ? ` × ${n2(x.qty)}` : "") : "", clip(x.note)].filter(Boolean).join(" · ") || "—"; }],
+  [L("القسم", "Department"), (x) => esc(secName(x.sectionId)) || "—"],
+  [L("المبلغ", "Amount"), (x) => n2(x.amount), 1],
+  [L("الرقم", "No."), (x) => `<bdi class="num">${esc(x.ref || "#" + x.no)}</bdi>${x.photo ? " 📎" : ""}`],
+  [L("الحالة", "Status"), (x) => expStatus(x) || (x.paidFrom === "custody" ? `<span class="pill">${L("عهدة", "Custody")}</span>` : "")],
+], rows, (x) => `data-exp="${x.id}"`);
 function expRow(x, inCat = false) {
   const st = x.status === "pending" ? `<span class="pill wait">${L("بانتظار اعتمادك", "Awaiting approval")}</span>` : x.status === "rejected" ? `<span class="pill bad">${L("مرفوض", "Rejected")}</span>` : "";
   const it = itemOf(x.itemId);
@@ -1126,9 +1148,9 @@ async function viewCust() {
   const r = await api("custody.list", {});
   if (!r.ok) { $("#cBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   S.balances = r.balances;
-  $("#cBody").innerHTML = r.rows.length ? `<div class="list">${r.rows.map((x) => `<div class="row"><span class="who">${esc(teamName(x.teamId))} · ${x.amount > 0 ? L("تسليم", "Given") : L("استرجاع", "Taken back")}</span>
-    <span class="amt">${sar(Math.abs(x.amount))}<small><button class="btn quiet" style="padding:2px 8px;font-size:12px" data-cdel="${x.id}">${L("حذف", "Delete")}</button></small></span><span class="sub">${dayLabel(x.date)}${x.note ? " · " + esc(x.note) : ""}</span></div>`).join("")}</div>`
-    : `<div class="empty">${L("ما فيه حركات", "No movements yet")}</div>`;
+  $("#cBody").innerHTML = tbl([[L("التاريخ", "Date"), (x) => dayLabel(x.date)], [L("الفريق", "Team"), (x) => esc(teamName(x.teamId))], [L("الحركة", "Move"), (x) => (x.amount > 0 ? L("تسليم", "Given") : L("استرجاع", "Taken back"))],
+    [L("المبلغ", "Amount"), (x) => n2(Math.abs(x.amount)), 1], [L("ملاحظة", "Note"), (x) => clip(x.note) || "—"], ["", (x) => `<button class="btn quiet" style="padding:2px 8px;font-size:12px" data-cdel="${x.id}">${L("حذف", "Delete")}</button>`]],
+    r.rows, () => "", L("ما فيه حركات", "No movements yet"));
   $("#cBody").onclick = async (e) => {
     const b = e.target.closest("[data-cdel]"); if (!b) return;
     e.stopPropagation();
@@ -1159,6 +1181,15 @@ const brandName = (id) => S.brands.find((b) => b.id === id)?.name || id;
 // another brand's share (Bostanen), already inside the totals: "منها بستانين: 478 ر.س · 2 زيارة"
 const brandShare = (brands, what = "both") => Object.entries(brands || {}).filter(([, b]) => (what !== "visits" && b.income) || (what !== "income" && b.visits))
   .map(([id, b]) => `<div class="bshare">${L(`منها ${esc(brandName(id))}:`, `Of which ${esc(brandName(id))}:`)} ${[what !== "visits" && b.income ? `<bdi class="num">${k0(b.income)}</bdi> ${L("ر.س", "SAR")}` : "", what !== "income" && b.visits ? L(`<bdi class="num">${b.visits}</bdi> زيارة`, `<bdi class="num">${b.visits}</bdi> visits`) : ""].filter(Boolean).join(" · ")}</div>`).join("");
+const incTable = (rows, sub = false) => tbl([
+  [L("التاريخ", "Date"), (x) => dayLabel(x.date)],
+  ...(sub ? [[L("الفرعي", "Sub-source"), (x) => `<i class="sw" style="background:${catColor(x.categoryId || "-")}"></i> ${esc(x.categoryId ? catName(x.categoryId) : L("بدون بند", "No category"))}`]] : []),
+  [L("العميل", "Customer"), (x) => esc(x.customer) || "—"],
+  [L("البيان", "Details"), (x) => clip(x.note) || "—"],
+  [L("المصدر", "Source"), (x) => `<span class="pill ${x.source === "manual" ? "off" : "sky"}">${SRC[x.source]?.() || x.source}</span>${x.status === "refunded" ? ` <span class="pill bad">${L("مسترجع", "Refunded")}</span>` : ""}`],
+  [L("المبلغ", "Amount"), (x) => n2(x.amount), 1],
+  [L("الرقم", "No."), (x) => (x.ref ? `<bdi class="num">${esc(x.ref)}</bdi>` : "—")],
+], rows, (x) => `data-inc="${x.id}"`);
 function incRow(x, inCat = false) {
   return `<button class="row" data-inc="${x.id}"><span class="who">${inCat ? dayLabel(x.date) : esc(x.categoryId ? catName(x.categoryId) : x.customer || L("دخل", "Income"))} <span class="pill ${x.source === "manual" ? "off" : "sky"}">${SRC[x.source]?.() || x.source}</span>${x.status === "refunded" ? ` <span class="pill bad">${L("مسترجع", "Refunded")}</span>` : ""}</span>
     <span class="amt">${sar(x.amount)}<small class="hint">${x.ref ? `<bdi class="num">${esc(x.ref)}</bdi>` : ""}</small></span><span class="sub">${esc(brandName(x.brandId))}${x.customer ? " · " + esc(x.customer) : ""}${x.note ? " · " + esc(x.note) : ""}</span></button>`;
@@ -1192,8 +1223,8 @@ async function viewInc() {
   const open = S.incGrpOpen || "";
   $("#iBody").innerHTML = Object.entries(byMain).map(([g, subs]) => [g, subs, Object.values(subs).flat()]).sort((a, b) => paid(b[2]) - paid(a[2])).map(([g, subs, all]) => `<details class="card catg" data-ig="${esc(g)}" ${open === g ? "open" : ""}><summary><span class="nm">${esc(g === "-" ? L("بدون بند", "No category") : grpName("income", Number(g)))}</span>
       <span class="hint"><bdi class="num">${all.length}</bdi> ${L("حركة", "entries")}</span><b>${sar(paid(all))}</b></summary>
-      ${Object.entries(subs).sort((a, b) => (catOf(a[0])?.sort || 99) - (catOf(b[0])?.sort || 99)).map(([k, rows]) => `${Object.keys(subs).length > 1 || g !== "-" ? `<div class="day isub"><span><i class="sw" style="background:${catColor(k)}"></i> ${esc(k === "-" ? L("بدون بند", "No category") : catName(k))} · <bdi class="num">${rows.length}</bdi></span><span>${sar(paid(rows))}</span></div>` : ""}
-      <div class="list">${rows.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).map((x) => incRow(x, true)).join("")}</div>`).join("")}</details>`).join("");
+      ${Object.keys(subs).length > 1 ? `<div class="subsum">${Object.entries(subs).sort((a, b) => (catOf(a[0])?.sort || 99) - (catOf(b[0])?.sort || 99)).map(([k, rows]) => `<span><i class="sw" style="background:${catColor(k)}"></i> ${esc(k === "-" ? L("بدون بند", "No category") : catName(k))} <b>${sar(paid(rows))}</b></span>`).join("")}</div>` : ""}
+      ${incTable(all.slice().sort((a, b) => (catOf(a.categoryId)?.sort || 99) - (catOf(b.categoryId)?.sort || 99) || (a.date < b.date ? 1 : -1)), Object.keys(subs).length > 1)}</details>`).join("");
   $("#iBody").querySelectorAll("details").forEach((dt) => dt.addEventListener("toggle", () => { if (dt.open) S.incGrpOpen = dt.dataset.ig; }));
   $("#iBody").onclick = (e) => { const b = e.target.closest("[data-inc]"); if (b) incOpen(b.dataset.inc); };
 }
