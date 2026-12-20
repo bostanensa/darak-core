@@ -402,7 +402,40 @@ async function viewProd() {
   S.prodRows = r.rows;
   const byBrand = {};
   for (const p of r.rows) (byBrand[p.brandId] ??= []).push(p);
-  $("#pBody").innerHTML = Object.entries(byBrand).map(([b, rows]) => `<div class="day"><span>${esc(brandName(b))}</span></div>${tbl([
+  // the averages and charts read the visible products for sale; subscriptions and hidden ones are left out
+  const live = r.rows.filter((p) => p.active && p.kind !== "sub"), costed = live.filter((p) => p.margin != null), nc = costed.length;
+  const avg = (f) => (nc ? costed.reduce((t, p) => t + f(p), 0) / nc : 0);
+  const r1 = (v) => (Math.round(v * 10) / 10).toLocaleString("en-US");
+  const best = costed.slice().sort((a, b) => b.margin - a.margin)[0], worst = costed.slice().sort((a, b) => a.margin - b.margin)[0];
+  const bySec = {};
+  for (const p of costed) (bySec[p.sectionId] ??= []).push(p);
+  const secs = Object.entries(bySec).map(([k, xs]) => ({ t: secName(k) || "—", m: xs.reduce((t, p) => t + p.margin, 0) / xs.length, n: xs.length })).sort((a, b) => b.m - a.m);
+  const maxM = Math.max(...secs.map((x) => x.m), 1);
+  const bands = [[-Infinity, 20, L("أقل من 20%", "Under 20%"), "var(--danger)"], [20, 35, "20 – 35%", "var(--gold)"], [35, 50, "35 – 50%", "var(--green-2)"], [50, Infinity, L("50% وأكثر", "50%+"), "var(--sky)"]]
+    .map(([a, b, t, c]) => ({ t, c, n: costed.filter((p) => p.margin >= a && p.margin < b).length }));
+  const subs = r.rows.filter((p) => p.active && p.kind === "sub").length, noCost = live.length - nc;
+  const cover = [[L("محسوبة التكلفة", "Costed"), nc, "var(--green-2)"], [L("بدون تكلفة", "No cost"), noCost, "var(--gold)"], [L("اشتراكات", "Subscriptions"), subs, "var(--sky)"]].filter((x) => x[1]);
+  const coverN = cover.reduce((t, x) => t + x[1], 0) || 1;
+  const hb = (t, w, c, v) => `<div>${t}</div><div class="t"><i style="width:${Math.max(w, 1)}%;background:${c}"></i></div><div class="v">${v}</div>`;
+  const head = nc ? `<div class="card avgc" style="cursor:default"><div class="mstats" style="border:0;padding-top:0"><div><b>${k0(Math.round(avg((p) => p.price)))}</b><span>${L("متوسط البيع", "Average price")}</span></div><div><b>${k0(Math.round(avg((p) => p.cost)))}</b><span>${L("متوسط التكلفة", "Average cost")}</span></div><div><b>${r1(avg((p) => p.margin))}%</b><span>${L("متوسط الهامش", "Average margin")}</span></div></div>
+      <div class="mstats"><div><b>${k0(Math.round(avg((p) => p.diff)))}</b><span>${L("متوسط الفرق", "Average difference")}</span></div><div><b>${best ? r1(best.margin) + "%" : "—"}</b><span>${L("أعلى هامش", "Highest margin")}</span></div><div><b class="${worst && worst.margin < 0 ? "neg" : ""}">${worst ? r1(worst.margin) + "%" : "—"}</b><span>${L("أقل هامش", "Lowest margin")}</span></div></div>
+      <p class="hint" style="text-align:center;margin:10px 0 0">${best ? `${L("الأعلى", "Highest")}: ${esc(EN ? best.en || best.ar : best.ar)} · ${L("الأقل", "Lowest")}: ${esc(EN ? worst.en || worst.ar : worst.ar)}` : ""}</p></div>
+    <div class="two-col eq">
+      <div class="card"><h3>${L("الهامش حسب القسم", "Margin by department")}</h3>
+        <div class="bnd">${secs.map((x) => hb(esc(x.t), (Math.max(x.m, 0) / maxM) * 100, x.m < 20 ? "var(--danger)" : "var(--green-2)", `<b>${r1(x.m)}%</b> · ${x.n}`)).join("")}</div></div>
+      <div class="card"><h3>${L("توزيع الهوامش", "How margins spread")}</h3>
+        <div class="stk">${bands.filter((b) => b.n).map((b) => `<i style="width:${(b.n / nc) * 100}%;background:${b.c}"></i>`).join("")}</div>
+        <div class="lg">${bands.map((b) => `<span><i style="background:${b.c}"></i>${b.t} <b>${b.n}</b></span>`).join("")}</div>
+        <h3 style="margin-top:16px">${L("المنتجات الظاهرة", "Visible products")}</h3>
+        <div class="stk">${cover.map((x) => `<i style="width:${(x[1] / coverN) * 100}%;background:${x[2]}"></i>`).join("")}</div>
+        <div class="lg">${cover.map((x) => `<span><i style="background:${x[2]}"></i>${x[0]} <b>${x[1]}</b></span>`).join("")}</div></div>
+    </div>` : "";
+  const calc = `<div class="card" style="margin-top:12px"><h3>${L("حاسبة السعر", "Price calculator")}</h3>
+      <label class="f"><span>${L("منتج", "Product")}</span><select id="cP"><option value="">—</option>${live.map((p) => `<option value="${p.id}">${esc(EN ? p.en || p.ar : p.ar)}</option>`).join("")}</select></label>
+      <div class="two"><label class="f"><span>${L("التكلفة", "Cost")}</span><input class="num" id="cC" inputmode="decimal"></label><label class="f"><span>${L("سعر البيع", "Selling price")}</span><input class="num" id="cS" inputmode="decimal"></label></div>
+      <label class="f"><span>${L("الهامش اللي تبيه %", "Target margin %")}</span><input class="num" id="cM" inputmode="decimal" placeholder="35"></label>
+      <div class="mstats" id="cOut"></div></div>`;
+  $("#pBody").innerHTML = head + calc + `<h3 style="margin:16px 0 8px">${L("المنتجات", "Products")}</h3>` + Object.entries(byBrand).map(([b, rows]) => `<div class="day"><span>${esc(brandName(b))}</span></div>${tbl([
     [L("المنتج", "Product"), (p) => `${esc(EN ? p.en || p.ar : p.ar)} ${p.kind === "sub" ? `<span class="pill sky">${L("اشتراك", "Subscription")}</span>` : ""}${p.active ? "" : ` <span class="pill off">${L("مخفي", "Hidden")}</span>`}`, 0, "wr"],
     [L("القسم", "Department"), (p) => esc(secName(p.sectionId)) || "—", 0, "hm"],
     [L("البيع", "Sale"), (p) => `${p.priceFrom ? L("من ", "from ") : ""}${n2(p.price)}`, 1],
@@ -410,6 +443,18 @@ async function viewProd() {
     [L("الفرق", "Difference"), (p) => (p.kind === "sub" ? "—" : p.diff == null ? `<span class="pill wait">${L("بدون تكلفة", "No cost")}</span>` : n2(p.diff)), 1],
     [L("الهامش", "Margin"), (p) => (p.margin != null ? `${p.margin}%` : "—"), 1]], rows, (p) => `data-prod="${p.id}"`)}`).join("");
   $("#pBody").onclick = (e) => { const b = e.target.closest("[data-prod]"); if (b) prodForm(S.prodRows.find((p) => p.id === b.dataset.prod)); };
+  // the calculator: cost and price give the difference and margin; cost and a target margin give the price to ask
+  const num = (id) => { const v = Number(digits($(id).value)); return $(id).value.trim() && Number.isFinite(v) ? v : null; };
+  const out = () => {
+    const c = num("#cC"), sp = num("#cS"), tm = num("#cM");
+    const cell = (v, t, neg) => `<div><b class="${neg ? "neg" : ""}">${v}</b><span>${t}</span></div>`;
+    const diff = c != null && sp != null ? sp - c : null, mg = diff != null && sp ? (diff / sp) * 100 : null;
+    const ask = c != null && tm != null && tm < 100 ? c / (1 - tm / 100) : null;
+    $("#cOut").innerHTML = cell(diff != null ? k0(Math.round(diff * 100) / 100) : "—", L("الفرق", "Difference"), diff < 0) + cell(mg != null ? `${r1(mg)}%` : "—", L("الهامش", "Margin"), mg < 0) + cell(ask != null ? k0(Math.ceil(ask)) : "—", L("السعر للهامش المطلوب", "Price for the target"));
+  };
+  ["#cC", "#cS", "#cM"].forEach((id) => ($(id).oninput = out));
+  $("#cP").onchange = () => { const p = live.find((x) => x.id === $("#cP").value); $("#cC").value = p && p.cost != null ? p.cost : ""; $("#cS").value = p ? p.price : ""; out(); };
+  out();
 }
 function prodForm(p) {
   const d = $("#dlg");
