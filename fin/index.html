@@ -624,11 +624,22 @@ async function viewStock() {
   if (pr.ok) S.prodRows = pr.rows;
   S.stockRows = r.rows;
   const rows = r.rows.filter((x) => x.active);
+  // the stock's figures: its value, what it brings if sold at the platform's price, how fast it moves (the last 30 days)
+  const price = (x) => { const p = (S.prodRows || []).find((y) => y.id === x.productId); return p && p.price ? p.price / (x.perSale || 1) : null; };
   const val = rows.reduce((t, x) => t + (x.value || 0), 0), noCost = rows.filter((x) => x.unitCost == null && x.onHand).length;
-  $("#sBody").innerHTML = `<div class="kpis"><div class="kpi"><span>${L("الأصناف", "Items")}</span><b>${k0(rows.length)}</b></div><div class="kpi"><span>${L("قيمة المخزون", "Stock value")}</span><b>${sar(val)}</b>${noCost ? `<small class="hint">${L(`${noCost} صنف بدون سعر`, `${noCost} items without a price`)}</small>` : ""}</div></div>
-    <div class="list">${rows.map((x) => `<button class="row" data-st="${x.id}"><span class="who sname">${sIcon(x.icon)}${esc(x.name)}</span>
-      <span class="amt"><bdi class="num">${n2(x.onHand)}</bdi> ${esc(x.unit)}<small class="hint">${x.value != null ? sar(x.value) : L("بدون سعر", "No price")}</small></span>
-      <span class="sub">${x.unitCost != null ? `${sar(x.unitCost)} ${L("للوحدة", "each")}` : "&nbsp;"}${x.productId ? ` · ${esc(prodName(x.productId))}` : ""}</span></button>`).join("") || `<div class="empty">${L("ما فيه أصناف", "No items")}</div>`}</div>`;
+  const sellable = rows.filter((x) => x.onHand > 0 && price(x) != null && x.unitCost != null);
+  const sale = sellable.reduce((t, x) => t + price(x) * x.onHand, 0), saleCost = sellable.reduce((t, x) => t + x.unitCost * x.onHand, 0);
+  const out = rows.filter((x) => x.onHand <= 0).length;
+  const days = (x) => (x.out30 > 0 && x.onHand > 0 ? Math.floor(x.onHand / (x.out30 / 30)) : null);
+  const margin = (x) => { const p = price(x); return p && x.unitCost != null ? Math.round(((p - x.unitCost) / p) * 100) : null; };
+  const pct = (n) => `<bdi class="num">${n}%</bdi>`;
+  $("#sBody").innerHTML = `<div class="kpis"><div class="kpi"><span>${L("قيمة المخزون", "Stock value")}</span><b>${sar(val)}</b>${noCost ? `<small class="hint">${noCost} ${L("بدون سعر", "without a price")}</small>` : ""}</div>
+      <div class="kpi"><span>${L("لو انباع كله", "If all sold")}</span><b>${sar(Math.round(sale * 100) / 100)}</b>${sale ? `<small class="hint">${L("ربح", "Profit")} ${sar(Math.round((sale - saleCost) * 100) / 100)} · ${pct(Math.round(((sale - saleCost) / sale) * 100))}</small>` : ""}</div>
+      <div class="kpi"><span>${L("الأصناف", "Items")}</span><b>${k0(rows.length)}</b><small class="hint">${out} ${L("نافد", "out of stock")}</small></div>
+      <div class="kpi"><span>${L("صُرف آخر 30 يوم", "Out in the last 30 days")}</span><b>${k0(rows.filter((x) => x.out30 > 0).length)} ${L("صنف", "items")}</b></div></div>
+    <div class="list">${rows.map((x) => { const m = margin(x), dd = days(x); return `<button class="row" data-st="${x.id}"><span class="who sname">${sIcon(x.icon)}${esc(x.name)}</span>
+      <span class="amt"><bdi class="num">${n2(x.onHand)}</bdi> ${esc(x.unit)}<small class="hint">${x.value != null ? `${sar(x.value)}${val ? ` · ${pct(Math.round((x.value / val) * 100))}` : ""}` : L("بدون سعر", "No price")}</small></span>
+      <span class="sub">${[x.unitCost != null ? `${sar(x.unitCost)} ${L("للوحدة", "each")}` : "", m != null ? `${L("هامش", "Margin")} ${pct(m)}` : "", x.out30 ? `${L("صُرف", "Out")} <bdi class="num">${n2(x.out30)}</bdi>${dd != null ? ` · ${L("يكفي", "Lasts")} ~<bdi class="num">${dd}</bdi> ${L("يوم", "days")}` : ""}` : "", x.perSale > 1 ? `${L("البيعة", "A sale")} = <bdi class="num">${n2(x.perSale)}</bdi> ${esc(x.unit)}` : "", x.productId ? esc(prodName(x.productId)) : ""].filter(Boolean).join(" · ") || "&nbsp;"}</span></button>`; }).join("") || `<div class="empty">${L("ما فيه أصناف", "No items")}</div>`}</div>`;
   $("#sBody").onclick = (e) => { const b = e.target.closest("[data-st]"); if (b) stockView(S.stockRows.find((x) => x.id === b.dataset.st)); };
 }
 const prodName = (id) => { const p = (S.prodRows || []).find((x) => x.id === id); return p ? (EN ? p.en || p.ar : p.ar) : ""; };
@@ -666,6 +677,7 @@ function stockItemForm(x = null) {
     <div class="two"><label class="f"><span>${L("الوحدة", "Unit")}</span><input id="un" maxlength="20" value="${esc(x?.unit || "")}"></label><label class="f"><span>${L("سعر الوحدة", "Unit price")}</span><input class="num" id="uc" inputmode="decimal" value="${x?.unitCost ?? ""}"></label></div>
     <div class="f"><span>${L("الأيقونة", "Icon")}</span><div class="chips" id="ics">${Object.entries(SICON).map(([k, v]) => `<button type="button" class="chip ich" data-ic="${k}" aria-pressed="${(x?.icon || "box") === k}" title="${esc(EN ? v[1] : v[0])}" aria-label="${esc(EN ? v[1] : v[0])}">${sIcon(k)}</button>`).join("")}</div></div>
     <label class="f"><span>${L("المنتج في المنصة", "Platform product")}</span><select id="pd"><option value="">—</option>${prods.map((p) => `<option value="${p.id}" ${x?.productId === p.id ? "selected" : ""}>${esc(EN ? p.en || p.ar : p.ar)}</option>`).join("")}</select></label>
+    <label class="f"><span>${L("كم وحدة في البيعة الوحدة", "Units in one sale")}</span><input class="num" id="ps" inputmode="decimal" value="${x?.perSale ?? 1}"></label>
     <label class="f"><span>${L("ملاحظة", "Note")}</span><input id="nt" maxlength="300" value="${esc(x?.note || "")}"></label>
     ${x ? `<label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="ac" ${x.active ? "" : "checked"}> ${L("مخفي", "Hidden")}</label>` : ""}
     <p class="err" id="er"></p><div class="acts"><button class="btn">${L("حفظ", "Save")}</button><button type="button" class="btn quiet grow" id="cx">${L("إلغاء", "Cancel")}</button>${x ? `<button type="button" class="btn danger" id="dl">${L("حذف", "Delete")}</button>` : ""}</div></form>`;
@@ -681,7 +693,7 @@ function stockItemForm(x = null) {
   $("#ics").onclick = (e) => { const b = e.target.closest("[data-ic]"); if (!b) return; icon = b.dataset.ic; $("#ics").querySelectorAll("[data-ic]").forEach((c) => c.setAttribute("aria-pressed", c.dataset.ic === icon)); };
   $("#sf").onsubmit = async (e) => {
     e.preventDefault();
-    const r = await api("stock.item.save", { id: x?.id, name: $("#nm").value, unit: $("#un").value, unitCost: digits($("#uc").value), productId: $("#pd").value, note: $("#nt").value, icon: icon === "box" ? "" : icon, active: $("#ac") ? !$("#ac").checked : true });
+    const r = await api("stock.item.save", { id: x?.id, name: $("#nm").value, unit: $("#un").value, unitCost: digits($("#uc").value), productId: $("#pd").value, perSale: digits($("#ps").value), note: $("#nt").value, icon: icon === "box" ? "" : icon, active: $("#ac") ? !$("#ac").checked : true });
     if (!r.ok) { $("#er").textContent = r.error; return; }
     d.close(); toast(L("انحفظ", "Saved")); viewStock();
   };
