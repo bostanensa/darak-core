@@ -94,6 +94,7 @@ button.row:hover{background:var(--mist)}
 .bars{display:flex;gap:6px;align-items:flex-end;height:150px;padding-top:6px}.bcol{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;height:100%}
 .bp{flex:1;width:100%;display:flex;gap:2px;align-items:flex-end;justify-content:center}.bp i{display:block;width:42%;max-width:16px;border-radius:3px 3px 0 0;min-height:2px}.bi{background:var(--green-2)}.be{background:var(--gold)}
 .bcol small{font-size:11px;color:var(--muted);white-space:nowrap}
+.bars.vb{height:170px}.bv{font-size:11px;color:var(--ink);white-space:nowrap}.bd{font-size:11px}.bd.g{color:var(--green-2)!important}.bd.b{color:var(--danger)!important}
 .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 .mcard{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;text-align:start;display:flex;flex-direction:column;gap:10px;width:100%}
 .mcard:hover{border-color:var(--green-2)}
@@ -331,7 +332,7 @@ const skel = (n = 3) => Array.from({ length: n }, () => `<div class="skel"></div
 let pendingCount = 0;
 function shell() {
   // four main tabs; the ones holding several views show them as a row of chips under the bar, settings sits with the tools
-  const NAV = [["months", L("الشهور", "Months"), ["months"]], ["moves", L("الحركات", "Entries"), ["inc", "exp", "cust"]], ["clients", L("العملاء", "Customers"), ["clist", "top"]], ["catalog", L("المنتجات", "Products"), ["prod"]], ["res", L("الموارد", "Resources"), ["assets", "rent", "stock", "hr"]]];
+  const NAV = [["months", L("الملخص", "Summary"), ["months"]], ["moves", L("الحركات", "Entries"), ["inc", "exp", "cust"]], ["clients", L("العملاء", "Customers"), ["clist", "top"]], ["catalog", L("المنتجات", "Products"), ["prod"]], ["res", L("الموارد", "Resources"), ["assets", "rent", "stock", "hr"]]];
   const SUBN = { inc: L("الدخل", "Income"), exp: L("المصروفات", "Expenses"), cust: L("العهد", "Custody"), clist: L("القائمة", "List"), top: L("الأكثر دفعاً", "Top paying"), prod: L("المنتجات", "Products"), assets: L("الأصول", "Assets"), rent: L("الإيجارات", "Rented places"), stock: L("المخزون", "Stock"), hr: L("الموظفين", "Staff") };
   const cur = NAV.find((n) => n[2].includes(S.tab));
   const dot = (k) => (k === "exp" && pendingCount ? `<span class="dot num">${pendingCount}</span>` : "");
@@ -938,7 +939,7 @@ async function moCards(kind) {
 async function viewMonths() {
   S.month = "";
   const m = $("#main");
-  m.innerHTML = `<div class="bar"><h2>${L("الشهور", "Months")}</h2></div><div id="mBody">${skel(3)}</div>`;
+  m.innerHTML = `<div id="mBody">${skel(3)}</div>`;
   m.onclick = (e) => { if (e.target.closest("[data-gavg]")) return viewGarden(); if (e.target.closest("[data-peace]")) return viewPeace(); const c = e.target.closest("[data-month]"); if (c) viewMonth(c.dataset.month); };
   const r = S.monthsCache || (await api("months"));
   if (S.tab !== "months" || S.month) return;
@@ -986,7 +987,27 @@ async function viewMonths() {
   const trendCard = fo("mTrend") + `<summary><h3>${L("الدخل والمصروف شهر بشهر", "Income and expenses month by month")}</h3></summary>
     <div class="bars">${trend.map((x) => `<div class="bcol" title="${esc(monthName(x.month))}"><div class="bp"><i class="bi" style="height:${(x.income / tmax) * 100}%"></i><i class="be" style="height:${(x.spent / tmax) * 100}%"></i></div><small>${esc(monthName(x.month).split(" ")[0])}</small></div>`).join("")}</div>
     <div class="lg" style="margin-top:8px"><span><i style="background:var(--green-2)"></i>${L("الدخل", "Income")}</span><span><i style="background:var(--gold)"></i>${L("المصروف", "Expenses")}</span></div></details>`;
-  const money = `<div class="two-col eq" style="margin-top:0">${avg}${pv}${all}${pkc}</div>
+  // growth: income month on month, and what each visit and each riyal of income cost; the month still running is shown but not counted
+  const done = r.months.filter((x) => x.month !== cur).slice(0, 12).reverse(), last = done[done.length - 1], firstM = done[0];
+  const pct = (a, b) => (b ? Math.round(((a - b) / Math.abs(b)) * 100) : null);
+  const arrow = (d, good) => (d == null ? "—" : `<span class="delta ${d === 0 ? "same" : (d > 0) === good ? "up" : "down"}">${d > 0 ? "↑" : d < 0 ? "↓" : "="} <bdi class="num">${Math.abs(d)}%</bdi></span>`);
+  const cpv = (x) => { const g = x.byGroup?.garden; return g && g.units ? g.cost / g.units : null; };
+  const ratio = (x) => (x.income ? (x.spent / x.income) * 100 : null);
+  const avg3 = (f) => { const xs = done.slice(-4).map(f); const ch = []; for (let i = 1; i < xs.length; i++) if (xs[i] != null && xs[i - 1]) ch.push(((xs[i] - xs[i - 1]) / Math.abs(xs[i - 1])) * 100); return ch.length ? Math.round(ch.reduce((a, b) => a + b, 0) / ch.length) : null; };
+  const vbars = (rows, val, fmt, color, sub) => { const mx = Math.max(...rows.map((x) => val(x) || 0), 1); return `<div class="bars vb">${rows.map((x, i) => { const v = val(x), pv0 = i ? val(rows[i - 1]) : null, d = v != null && pv0 ? pct(v, pv0) : null; return `<div class="bcol" title="${esc(monthName(x.month))}"><span class="bv"><bdi class="num">${v == null ? "—" : fmt(v)}</bdi></span><div class="bp"><i style="height:${((v || 0) / mx) * 100}%;width:70%;max-width:30px;background:${color}"></i></div><small>${esc(monthName(x.month).split(" ")[0])}</small>${sub ? `<small class="bd ${d == null ? "" : (d > 0) === (sub === "up") ? "g" : "b"}">${d == null ? "&nbsp;" : `<bdi class="num">${(d > 0 ? "+" : "") + d}%</bdi>`}</small>` : ""}</div>`; }).join("")}</div>`; };
+  const growth = done.length >= 2 ? `<div class="two-col eq" style="margin-top:0">
+    ${fo("gSales")}<summary><h3>${L("نمو المبيعات", "Sales growth")}</h3></summary>
+      <div class="mstats" style="border:0;padding-top:0"><div><b>${arrow(pct(last.income, done[done.length - 2].income), true)}</b><span>${L("آخر شهر", "Last month")}</span></div><div><b>${arrow(avg3((x) => x.income), true)}</b><span>${L("متوسط آخر 3 شهور", "Last 3 months, average")}</span></div><div><b>${arrow(pct(last.income, firstM.income), true)}</b><span>${L(`من ${monthName(firstM.month).split(" ")[0]}`, `Since ${monthName(firstM.month).split(" ")[0]}`)}</span></div></div>
+      <p class="hint" style="margin:10px 0 0">${L("الدخل كل شهر (بالألف)", "Income each month (thousands)")}</p>
+      ${vbars(done, (x) => x.income, (v) => k0(Math.round(v / 100) / 10), "var(--green-2)", "up")}</details>
+    ${fo("gCost")}<summary><h3>${L("انخفاض التكاليف", "Costs coming down")}</h3></summary>
+      <div class="mstats" style="border:0;padding-top:0"><div><b>${arrow(cpv(last) && cpv(done[done.length - 2]) ? pct(cpv(last), cpv(done[done.length - 2])) : null, false)}</b><span>${L("زيارة الحديقة، آخر شهر", "Garden visit, last month")}</span></div><div><b>${arrow(cpv(last) && cpv(firstM) ? pct(cpv(last), cpv(firstM)) : null, false)}</b><span>${L(`زيارة الحديقة من ${monthName(firstM.month).split(" ")[0]}`, `Garden visit since ${monthName(firstM.month).split(" ")[0]}`)}</span></div><div><b>${ratio(last) == null ? "—" : Math.round(ratio(last)) + "%"}</b><span>${L("المصروف من الدخل", "Expenses of income")}</span></div></div>
+      <p class="hint" style="margin:10px 0 0">${L("تكلفة زيارة الحديقة كل شهر", "Garden visit cost each month")}</p>
+      ${vbars(done, cpv, (v) => k0(Math.round(v)), "var(--gold)", "down")}
+      <p class="hint" style="margin:14px 0 0">${L("المصروف كنسبة من الدخل كل شهر", "Expenses as a share of income each month")}</p>
+      ${vbars(done, ratio, (v) => Math.round(v) + "%", "var(--sky)", "down")}</details>
+    </div><div style="height:12px"></div>` : "";
+  const money = growth + `<div class="two-col eq" style="margin-top:0">${avg}${pv}${all}${pkc}</div>
     <div class="chips" style="margin:16px 0 10px">${[["m", L("هالشهر", "This month")], ["3", L("آخر 3 شهور", "Last 3 months")], ["all", L("منذ البداية", "Since the start")]].map(([k, t]) => `<button class="chip" data-mper="${k}" aria-pressed="${S.mper === k}">${t}</button>`).join("")}</div>
     <div class="two-col eq" style="margin-top:0">${catCard("inc", add("incCat"))}${catCard("exp", add("expCat"))}</div>
     <div style="margin-top:12px">${trendCard}</div>`;
