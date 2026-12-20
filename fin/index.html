@@ -178,6 +178,9 @@ dialog::backdrop{background:rgba(15,61,46,.45)}
 @keyframes sk{to{background-position:-200% 0}}
 @media (max-width:560px){.two{grid-template-columns:1fr}.brand b{font-size:21px}}
 </style>
+<link rel="stylesheet" href="cat.css">
+<script src="cat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
 </head>
 <body>
 <div id="app"></div>
@@ -321,8 +324,8 @@ const skel = (n = 3) => Array.from({ length: n }, () => `<div class="skel"></div
 let pendingCount = 0;
 function shell() {
   // four main tabs; the ones holding several views show them as a row of chips under the bar, settings sits with the tools
-  const NAV = [["months", L("الشهور", "Months"), ["months"]], ["moves", L("الحركات", "Entries"), ["inc", "exp", "cust"]], ["insight", L("التحليل", "Insights"), ["top", "prod"]], ["res", L("الموارد", "Resources"), ["assets", "rent", "stock", "hr"]]];
-  const SUBN = { inc: L("الدخل", "Income"), exp: L("المصروفات", "Expenses"), cust: L("العهد", "Custody"), top: L("العملاء", "Customers"), prod: L("المنتجات", "Products"), assets: L("الأصول", "Assets"), rent: L("الإيجارات", "Rented places"), stock: L("المخزون", "Stock"), hr: L("الموظفين", "Staff") };
+  const NAV = [["months", L("الشهور", "Months"), ["months"]], ["moves", L("الحركات", "Entries"), ["inc", "exp", "cust"]], ["clients", L("العملاء", "Customers"), ["clist", "top"]], ["catalog", L("المنتجات", "Products"), ["prod"]], ["res", L("الموارد", "Resources"), ["assets", "rent", "stock", "hr"]]];
+  const SUBN = { inc: L("الدخل", "Income"), exp: L("المصروفات", "Expenses"), cust: L("العهد", "Custody"), clist: L("القائمة", "List"), top: L("الأكثر دفعاً", "Top paying"), prod: L("المنتجات", "Products"), assets: L("الأصول", "Assets"), rent: L("الإيجارات", "Rented places"), stock: L("المخزون", "Stock"), hr: L("الموظفين", "Staff") };
   const cur = NAV.find((n) => n[2].includes(S.tab));
   const dot = (k) => (k === "exp" && pendingCount ? `<span class="dot num">${pendingCount}</span>` : "");
   $("#app").innerHTML = `<header class="top"><div class="brand"><b>${L("دارك", "Darak")}</b><span>${L("المالية", "Finance")}</span>
@@ -346,9 +349,13 @@ function shell() {
   draw();
 }
 function draw() {
+  $("#main")?.classList.remove("ops");
   try { localStorage.setItem("darak_fin_view", JSON.stringify({ tab: S.tab, month: S.month, expMo: S.expMo, incMo: S.incMo, f: expFilter })); } catch { /* not kept */ }
-  return ({ months: () => (S.month === "garden" ? viewGarden() : S.month === "peace" ? viewPeace() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, top: viewTop, prod: viewProd, stock: viewStock, assets: viewAssets, rent: viewRent, hr: viewHr, set: viewSet })[S.tab]();
+  return ({ months: () => (S.month === "garden" ? viewGarden() : S.month === "peace" ? viewPeace() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, top: viewTop, clist: () => CAT.customers(), prod: viewProd, stock: viewStock, assets: viewAssets, rent: viewRent, hr: viewHr, set: viewSet })[S.tab]();
 }
+// the customers and the product catalogue live in cat.js (moved from the operations page); it tells this page when a save changed them
+CAT.on = (t) => S.tab === t;
+CAT.after = () => { live.clear(); forget(); if (S.tab === "prod") viewProd(); };
 // ---------- customers: who has paid the most (Salla up to 18/12/2026, then every paid order on the platform) ----------
 async function viewTop() {
   const m = $("#main");
@@ -443,7 +450,9 @@ function salesCalc(live) {
 }
 async function viewProd() {
   const m = $("#main");
-  m.innerHTML = `<div class="bar"><h2>${L("المنتجات", "Products")}</h2></div><div id="pBody">${skel(4)}</div>`;
+  m.innerHTML = `<div class="bar"><h2>${L("المنتجات", "Products")}</h2><button class="btn ghost" id="nBrand">${L("براند جديد", "New brand")}</button><button class="btn" id="nProd">${L("منتج جديد", "New product")}</button></div><div id="pBody">${skel(4)}</div>`;
+  $("#nBrand").onclick = () => CAT.editBrand(null);
+  $("#nProd").onclick = () => CAT.editProduct(null);
   const r = await api("products.list");
   if (S.tab !== "prod") return;
   if (!r.ok) { $("#pBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
@@ -490,14 +499,21 @@ async function viewProd() {
       <div class="two" style="margin-top:12px"><label class="f"><span>${L("كم شهر", "Months")}</span><input class="num" id="sM" inputmode="numeric" value="${S.sc.months}"></label><label class="f"><span>${L("النمو الشهري %", "Monthly growth %")}</span><input class="num" id="sG" inputmode="decimal" value="${S.sc.growth}"></label></div>
       <label class="f"><span>${L("التكاليف الثابتة بالشهر", "Fixed costs a month")}</span><input class="num" id="sF" inputmode="decimal" value="${S.sc.fixed ?? ""}" placeholder="0"></label>
       <div id="sOut"></div></div>`;
-  $("#pBody").innerHTML = head + calc + `<h3 style="margin:16px 0 8px">${L("المنتجات", "Products")}</h3>` + Object.entries(byBrand).map(([b, rows]) => `<div class="day"><span>${esc(brandName(b))}</span></div>${tbl([
+  $("#pBody").innerHTML = head + calc + `<h3 style="margin:16px 0 8px">${L("المنتجات", "Products")}</h3>` + Object.entries(byBrand).map(([b, rows]) => `<div class="bar" style="margin:16px 0 8px"><h3 style="margin:0">${esc(brandName(b))}</h3><button class="btn quiet" data-ebrand="${esc(b)}">${L("تعديل البراند", "Edit brand")}</button><button class="btn ghost" data-addp="${esc(b)}">+ ${L("منتج", "Product")}</button></div>${tbl([
     [L("المنتج", "Product"), (p) => `${esc(EN ? p.en || p.ar : p.ar)} ${p.kind === "sub" ? `<span class="pill sky">${L("اشتراك", "Subscription")}</span>` : ""}${p.active ? "" : ` <span class="pill off">${L("مخفي", "Hidden")}</span>`}`, 0, "wr"],
     [L("القسم", "Department"), (p) => esc(secName(p.sectionId)) || "—", 0, "hm"],
     [L("البيع", "Sale"), (p) => `${p.priceFrom ? L("من ", "from ") : ""}${n2(p.price)}`, 1],
     [L("التكلفة", "Cost"), (p) => (p.cost != null ? n2(p.cost) : "—"), 1],
     [L("الفرق", "Difference"), (p) => (p.kind === "sub" ? "—" : p.diff == null ? `<span class="pill wait">${L("بدون تكلفة", "No cost")}</span>` : n2(p.diff)), 1],
     [L("الهامش", "Margin"), (p) => (p.margin != null ? `${p.margin}%` : "—"), 1]], rows, (p) => `data-prod="${p.id}"`)}`).join("");
-  $("#pBody").onclick = (e) => { const b = e.target.closest("[data-prod]"); if (b) prodForm(S.prodRows.find((p) => p.id === b.dataset.prod)); };
+  $("#pBody").onclick = (e) => {
+    const eb = e.target.closest("[data-ebrand]");
+    if (eb) return CAT.editBrand(eb.dataset.ebrand);
+    const ap = e.target.closest("[data-addp]");
+    if (ap) return CAT.editProduct(null, ap.dataset.addp);
+    const b = e.target.closest("[data-prod]");
+    if (b) prodForm(S.prodRows.find((p) => p.id === b.dataset.prod));
+  };
   // the calculator: cost and price give the difference and margin; cost and a target margin give the price to ask
   const num = (id) => { const v = Number(digits($(id).value)); return $(id).value.trim() && Number.isFinite(v) ? v : null; };
   const out = () => {
@@ -519,8 +535,9 @@ function prodForm(p) {
     <label class="f" id="costF"><span>${L("تكلفة المنتج على دارك", "What it costs Darak")}</span><input class="big num" id="cost" inputmode="decimal" value="${p.cost ?? ""}"></label>
     <p id="pv" class="hint"></p>
     <label class="f"><span>${L("ملاحظة", "Note")}</span><input id="note" maxlength="300" value="${esc(p.note || "")}"></label>
-    <p class="err" id="er"></p><div class="acts"><button class="btn">${L("حفظ", "Save")}</button><button type="button" class="btn quiet" id="cx">${L("إلغاء", "Cancel")}</button></div></form>`;
+    <p class="err" id="er"></p><div class="acts"><button class="btn">${L("حفظ", "Save")}</button><button type="button" class="btn ghost" id="cat">${L("بيانات المنتج", "Product details")}</button><button type="button" class="btn quiet" id="cx">${L("إلغاء", "Cancel")}</button></div></form>`;
   d.showModal();
+  $("#cat").onclick = () => { d.close(); CAT.editProduct(p.id); };
   const show = () => { const c = Number(digits($("#cost").value)); $("#pv").innerHTML = $("#cost").value && Number.isFinite(c) ? `${L("الفرق", "Difference")}: ${sar(p.price - c)}${p.price ? ` · <bdi class="num">${Math.round(((p.price - c) / p.price) * 1000) / 10}%</bdi>` : ""}` : ""; };
   show(); $("#cost").oninput = show;
   let kind = p.kind === "sub" ? "sub" : "sale";
@@ -1489,9 +1506,12 @@ async function refreshBoot() {
     // back on the screen this device was on last; with nothing saved, the expenses awaiting approval come first as before
     let v = null;
     try { v = JSON.parse(localStorage.getItem("darak_fin_view") || "null"); } catch { /* none */ }
-    if (v && ["months", "exp", "cust", "inc", "top", "prod", "stock", "set"].includes(v.tab)) Object.assign(S, { tab: v.tab, month: v.month || "", expMo: v.expMo || "", incMo: v.incMo || "" }), (expFilter = v.f === "pending" ? "pending" : "all");
+    if (v && ["months", "exp", "cust", "inc", "top", "clist", "prod", "stock", "set"].includes(v.tab)) Object.assign(S, { tab: v.tab, month: v.month || "", expMo: v.expMo || "", incMo: v.incMo || "" }), (expFilter = v.f === "pending" ? "pending" : "all");
     else if (pendingCount) S.tab = "exp", expFilter = "pending";
+    const cl = /^#c=(\d{9,15})$/.exec(location.hash);
+    if (cl) { S.tab = "clist"; history.replaceState(null, "", location.pathname); }
     shell();
+    if (cl) CAT.openCustomer(cl[1]);
   } else if (token) $("#app").innerHTML = `<div class="empty">${L("تعذر التحميل. حدّث الصفحة.", "Unable to load. Please refresh the page.")}</div>`;
 })();
 </script>
