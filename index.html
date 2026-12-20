@@ -69,6 +69,14 @@ main{max-width:980px;margin:0 auto;padding:18px 16px 80px;min-height:60vh}
 .empty b{display:block;color:var(--ink);font-weight:600;margin-bottom:4px}
 
 .card{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin-bottom:12px}
+.list.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;background:none;border:0;border-radius:0;overflow:visible}
+.list.cards>.row{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);height:100%;align-content:start}
+.list.cards>.row:hover{background:var(--mist)}.list.cards>.empty{grid-column:1/-1;background:var(--paper);border:1px solid var(--line);border-radius:var(--r)}
+.kgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;align-items:start}.kgrid>.card{margin:0}
+.mcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:10px 0}
+.mcard{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;background:var(--mist);display:flex;flex-direction:column;gap:3px}
+.mcard b{font-weight:600}.mcard .hint{font-size:12.5px}.mcard .ft{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;color:var(--muted);font-size:13px}
+@media(max-width:600px){.kgrid,.list.cards{grid-template-columns:1fr}}
 .card h3{margin:0 0 2px;font-size:17px;font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .card h3 small{font-weight:400;color:var(--muted);font-size:13.5px}
 .card .meta{color:var(--muted);font-size:14px}
@@ -670,7 +678,7 @@ function drawToday(r, o, cards) {
     ${wait.length ? `<p class="notice">⚠ ${L(`${wait.length === 1 ? "طلب واحد" : wait.length + " طلبات"} بانتظار التأكيد. افتح الطلب وأكّد الدفع أو الاشتراك.`, `${wait.length === 1 ? "One order is" : wait.length + " orders are"} awaiting confirmation. Open the order and confirm the payment or the subscription.`)}</p><div class="list" style="margin-bottom:14px">${wait.map((x) => rowVisit(x).replace('<span class="t">', `<span class="t">${x.date && x.date !== today() ? esc(dayLabel(x.date).split(L("، ", ", ")).pop()) + "<br>" : ""}`)).join("")}</div>` : ""}
     <div class="two">
       <div><div class="day">${L(`زيارات اليوم (`, `Today's visits (`)}${vs.length})</div>
-        <div class="list">${vs.length ? vs.map(rowVisit).join("") : `<div class="empty"><b>${L(`لا توجد زيارات اليوم`, `No visits today`)}</b></div>`}</div></div>
+        <div class="list cards">${vs.length ? vs.map(rowVisit).join("") : `<div class="empty"><b>${L(`لا توجد زيارات اليوم`, `No visits today`)}</b></div>`}</div></div>
       <div><div class="day">${L(`زيارات الأسبوع (`, `Visits this week (`)}${week.length})${o && !o.ok ? L(" · تعذر التحميل", " · unable to load") : ""}</div>
         <div class="list">${days.map((x, i) => `<div class="wrow${x.list.length ? "" : " none"}"><span>${esc(dayLabel(x.d))}${i === 0 && !dayLabel(x.d).startsWith(L("بكرة", "Tomorrow")) ? L(" (بكرة)", " (tomorrow)") : ""}</span><b class="num">${x.list.length}</b>${x.list.length ? `<small>${esc(parts(x.list))}</small>` : ""}</div>`).join("")}</div></div>
     </div>`;
@@ -911,7 +919,7 @@ function drawOrders(visits) {
   if (!r.visits.length) return ($("#list").innerHTML = `<div class="list"><div class="empty"><b>${S.scope === "open" ? L("لا توجد طلبات مفتوحة", "No open orders") : S.scope === "unpaid" ? L("كل الطلبات مدفوعة", "Every order is paid") : L("لا توجد طلبات منتهية", "No completed orders")}</b>${S.scope === "open" ? L("الطلب الجديد من الواتساب يظهر هنا، أو أضف طلباً يدوياً من «طلب جديد».", "New orders from WhatsApp appear here. You can also add one manually via “New order”.") : ""}</div></div>`);
   const groups = new Map();
   for (const x of r.visits) { const k = S.scope === "open" ? x.date : x.date || x.updated.slice(0, 10); (groups.get(k) || groups.set(k, []).get(k)).push(x); }
-  $("#list").innerHTML = [...groups].map(([d, xs]) => `<div class="day">${esc(dayLabel(d))}</div><div class="list">${xs.map(rowVisit).join("")}</div>`).join("");
+  $("#list").innerHTML = [...groups].map(([d, xs]) => `<div class="day">${esc(dayLabel(d))}</div><div class="list cards">${xs.map(rowVisit).join("")}</div>`).join("");
 }
 // brands: Darak is the home brand; an order or product of another brand carries that brand's name
 const HOME = "darak";
@@ -1206,10 +1214,10 @@ const svcQ = (x) => `${x.service || ""}${Number(x.qty) > 1 ? ` × ${x.qty}` : ""
 // a section's teams in order of priority (the booking goes to the first free one)
 const secTeams = (s) => (Array.isArray(s?.teams) ? s.teams : s?.team_id ? [s.team_id] : []);
 function viewSections() {
-  $("#view").innerHTML = `<div class="bar"><h2>${L(`الأقسام والمواعيد`, `Sections and schedules`)}</h2><button class="btn" id="add">${L(`قسم جديد`, `New section`)}</button></div>` + S.sections.map((s) => `
+  $("#view").innerHTML = `<div class="bar"><h2>${L(`الأقسام والمواعيد`, `Sections and schedules`)}</h2><button class="btn" id="add">${L(`قسم جديد`, `New section`)}</button></div><div class="kgrid">` + S.sections.map((s) => `
     <div class="card"><h3>${esc((s.emoji || "") + " " + secName(s))} ${s.active ? "" : `<span class="pill off">${L(`موقوف`, `Inactive`)}</span>`} <small>${L(`${S.products.filter((p) => p.section_id === s.id && p.active).length} منتج`, pl(S.products.filter((p) => p.section_id === s.id && p.active).length, "product", "products"))}</small></h3>
       <div class="meta">${s.has_slots ? `${(s.days || []).length ? (s.days || []).map((d) => DAYS[d]).join(L("، ", ", ")) : L("لم تحدد الأيام", "No days set")}<br>${(s.slots || []).length ? (s.slots || []).map(time12).join(L("، ", ", ")) : L("لم تحدد الأوقات بعد", "No times set yet")} · ${secTeams(s).length ? secTeams(s).map((id) => esc(teamOf(id)?.name || "")).join(` ${ARROW} `) : L("بدون فريق", "No team")}${s.slot_cap ? ` · ${s.slot_cap} ${L(`لكل موعد`, `per time slot`)}` : ""}` : L("منتجات فقط، بدون مواعيد", "Products only, no appointments")}</div>
-      <div class="acts"><button class="btn ghost" data-sec="${s.id}">${L(`تعديل`, `Edit`)}</button></div></div>`).join("");
+      <div class="acts"><button class="btn ghost" data-sec="${s.id}">${L(`تعديل`, `Edit`)}</button></div></div>`).join("") + `</div>`;
   $("#view").onclick = (e) => {
     const b = e.target.closest("[data-sec]");
     if (b) editSection(secOf(b.dataset.sec));
@@ -1273,7 +1281,7 @@ function viewProducts() {
     return `<div class="bar" style="margin-top:18px"><h3 style="margin:0">${esc(b.name)} ${b.active ? "" : `<span class="pill off">${L(`موقوف`, `Inactive`)}</span>`} <small>${L(`${mine.length} منتج`, pl(mine.length, "product", "products"))}</small></h3><button class="btn quiet" data-brand="${esc(b.id)}">${L(`تعديل البراند`, `Edit brand`)}</button><button class="btn quiet" data-addp="${esc(b.id)}">${L(`إضافة منتج`, `Add product`)}</button></div>` +
       (secs.length ? secs.map((s) => {
         const list = mine.filter((p) => p.section_id === s.id);
-        return `<div class="day">${esc((s.emoji || "") + " " + secName(s))}</div><div class="list">${list.length ? list.map(prodRow).join("") : `<div class="empty">${L(`لا توجد منتجات في هذا القسم`, `No products in this section`)}</div>`}</div>`;
+        return `<div class="day">${esc((s.emoji || "") + " " + secName(s))}</div><div class="list cards">${list.length ? list.map(prodRow).join("") : `<div class="empty">${L(`لا توجد منتجات في هذا القسم`, `No products in this section`)}</div>`}</div>`;
       }).join("") : `<div class="list"><div class="empty">${L(`لا توجد منتجات لهذا البراند بعد`, `No products for this brand yet`)}</div></div>`);
   }).join("");
   $("#view").onclick = (e) => {
@@ -1829,7 +1837,7 @@ async function loginSave(emails, change = {}) {
 }
 function teamTeams() {
   if (!S.staff.length) return `<div class="list"><div class="empty"><b>${L(`لا يوجد فريق بعد`, `No teams yet`)}</b></div></div>`;
-  return S.staff.map((t) => {
+  return `<div class="kgrid">` + S.staff.map((t) => {
     const mem = S.members.filter((m) => m.staff_id === t.id), party = resParty(t.contractor_id);
     const own = S.sections.filter((x) => secTeams(x).includes(t.id)), secs = own.map(secName);
     const groups = VISIT_GROUPS.filter((g) => own.some((x) => g.secs.includes(x.id)));
@@ -1837,26 +1845,26 @@ function teamTeams() {
     return `<div class="card"><h3>${esc(t.name)} ${t.active ? "" : `<span class="pill off">${L(`موقوف`, `Inactive`)}</span>`} ${party ? `<span class="pill">${esc(party.name)} · ${KIND[party.kind] || ""}</span>` : ""}</h3>
       ${secs.length ? `<div class="meta">${secs.map(esc).join(" · ")}</div>` : ""}
       ${bosses.length ? `<div class="meta">${bosses.map(esc).join(" · ")}</div>` : ""}
-      ${mem.length ? `<div class="scroll"><table><tbody>${mem.map((m) => { const w = m.worker_id && resWorker(m.worker_id), who = w ? resWho(w) : ""; return `<tr><td>${esc(m.name)} ${m.leader ? `<span class="pill gold">${L(`القائد`, `Leader`)}</span>` : ""}${who ? `<div class="hint">${esc(who)}</div>` : ""}</td><td class="num">${esc(localPhone(m.phone))}</td><td>${LANG[m.lang]}</td><td><button class="btn quiet" data-mem="${m.id}">${L(`تعديل`, `Edit`)}</button></td></tr>`; }).join("")}</tbody></table></div>` : `<div class="meta">${L(`لا يوجد أعضاء بعد.`, `No members yet.`)}</div>`}
+      ${mem.length ? `<div class="mcards">${mem.map((m) => { const w = m.worker_id && resWorker(m.worker_id), who = w ? resWho(w) : ""; return `<div class="mcard"><div><b>${esc(m.name)}</b> ${m.leader ? `<span class="pill gold">${L(`القائد`, `Leader`)}</span>` : ""}</div>${who ? `<div class="hint">${esc(who)}</div>` : ""}<div class="ft"><span><bdi class="num">${esc(localPhone(m.phone))}</bdi> · ${LANG[m.lang]}</span><button class="btn quiet" data-mem="${m.id}">${L(`تعديل`, `Edit`)}</button></div></div>`; }).join("")}</div>` : `<div class="meta">${L(`لا يوجد أعضاء بعد.`, `No members yet.`)}</div>`}
       <div class="acts"><button class="btn ghost" data-addmem="${t.id}">${L(`إضافة عضو`, `Add member`)}</button><button class="btn quiet" data-team="${t.id}">${L(`تعديل الفريق`, `Edit team`)}</button></div></div>`;
-  }).join("");
+  }).join("") + `</div>`;
 }
 function teamMgrs() {
   const people = managers();
   const role = (m) => { const d = VISIT_GROUPS.filter((g) => (m.depts || []).includes(g.key)).map((g) => g.name), w = m.worker_id && resWorker(m.worker_id); return [d.length ? L(`مدير ${d.join(" · ")}`, `Manager, ${d.join(" · ")}`) : L(`منظم`, `Organiser`), w ? resWho(w) : ""].filter(Boolean).join(" · "); };
-  return `<div class="card">${people.length ? `<div class="scroll"><table><tbody>${people.map((m, i) => `<tr><td>${esc(m.name || L("مدير", "Manager"))}${role(m) ? `<div class="hint">${esc(role(m))}</div>` : ""}</td><td class="num">${esc(localPhone(m.phone))}</td><td><button class="btn quiet" data-mgr="${i}">${L(`تعديل`, `Edit`)}</button></td></tr>`).join("")}</tbody></table></div>` : `<div class="meta">${L(`لا يوجد مدير مسجل.`, `No managers registered.`)}</div>`}</div>`;
+  return `<div class="card">${people.length ? `<div class="mcards">${people.map((m, i) => `<div class="mcard"><b>${esc(m.name || L("مدير", "Manager"))}</b>${role(m) ? `<div class="hint">${esc(role(m))}</div>` : ""}<div class="ft"><bdi class="num">${esc(localPhone(m.phone))}</bdi><button class="btn quiet" data-mgr="${i}">${L(`تعديل`, `Edit`)}</button></div></div>`).join("")}</div>` : `<div class="meta">${L(`لا يوجد مدير مسجل.`, `No managers registered.`)}</div>`}</div>`;
 }
 function teamRes() {
   const parties = S.res.contractors || [], workers = S.res.workers || [];
-  const row = (w) => { const m = S.members.find((x) => x.worker_id === w.id), l = resLink(w.id), t = l ? [l.title, KIND[l.kind]].filter(Boolean).join(" · ") : ""; return `<tr><td>${esc(w.name)} ${w.active ? "" : `<span class="pill off">${L(`موقوف`, `Inactive`)}</span>`}${t ? `<div class="hint">${esc(t)}</div>` : ""}</td><td class="num">${esc(localPhone(w.phone || ""))}</td><td>${m ? esc(teamOf(m.staff_id)?.name || "") : ""}</td><td><button class="btn quiet" data-worker="${w.id}">${L(`تعديل`, `Edit`)}</button></td></tr>`; };
+  const row = (w) => { const m = S.members.find((x) => x.worker_id === w.id), l = resLink(w.id), t = l ? [l.title, KIND[l.kind]].filter(Boolean).join(" · ") : ""; return `<div class="mcard"><div><b>${esc(w.name)}</b> ${w.active ? "" : `<span class="pill off">${L(`موقوف`, `Inactive`)}</span>`}</div>${t ? `<div class="hint">${esc(t)}</div>` : ""}<div class="ft"><span><bdi class="num">${esc(localPhone(w.phone || ""))}</bdi>${m ? " · " + esc(teamOf(m.staff_id)?.name || "") : ""}</span><button class="btn quiet" data-worker="${w.id}">${L(`تعديل`, `Edit`)}</button></div></div>`; };
   const linked = new Set((S.res.contracts || []).filter((c) => !c.ends_on).map((c) => c.worker_id));
   const loose = workers.filter((w) => !linked.has(w.id));
-  return parties.map((k) => {
+  return `<div class="kgrid">` + parties.map((k) => {
     const mine = workers.filter((w) => resLink(w.id)?.contractor_id === k.id);
     return `<div class="card"><h3>${esc(k.name)} <span class="pill">${KIND[k.kind] || k.kind}</span> ${k.active ? "" : `<span class="pill off">${L(`موقوفة`, `Inactive`)}</span>`}${k.phone ? ` <small class="num">${esc(localPhone(k.phone))}</small>` : ""}</h3>
-      ${mine.length ? `<div class="scroll"><table><tbody>${mine.map(row).join("")}</tbody></table></div>` : `<div class="meta">${L(`لا يوجد أفراد.`, `No people.`)}</div>`}
+      ${mine.length ? `<div class="mcards">${mine.map(row).join("")}</div>` : `<div class="meta">${L(`لا يوجد أفراد.`, `No people.`)}</div>`}
       <div class="acts"><button class="btn quiet" data-party="${k.id}">${L(`تعديل الجهة`, `Edit party`)}</button></div></div>`;
-  }).join("") + (loose.length ? `<div class="card"><h3>${L(`بدون جهة`, `No party`)}</h3><div class="scroll"><table><tbody>${loose.map(row).join("")}</tbody></table></div></div>` : "");
+  }).join("") + (loose.length ? `<div class="card"><h3>${L(`بدون جهة`, `No party`)}</h3><div class="mcards">${loose.map(row).join("")}</div></div>` : "") + `</div>`;
 }
 // ---------- executive resources: contracting parties and the people who do the work ----------
 const KIND = { employee: L("موظف", "Employee"), freelancer: L("مستقل", "Freelancer"), establishment: L("مؤسسة", "Establishment"), company: L("شركة", "Company") };
