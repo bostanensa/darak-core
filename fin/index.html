@@ -89,7 +89,7 @@ button.row:hover{background:var(--mist)}
 .kpi span{display:block;color:var(--muted);font-size:13.5px}
 .kpi b{display:block;font-size:22px;font-weight:600;margin-top:2px}
 .kpi.pos b{color:var(--accent)} .kpi.neg b{color:var(--danger)} .kpi.wait b{color:var(--warn)}
-.sumk{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:600px){.sumk{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sumk{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:600px){.sumk{grid-template-columns:repeat(3,minmax(0,1fr))}.sumk .kpi{padding:10px}.sumk .kpi b{font-size:17px}}
 .mseg{margin:0 0 14px}.msec{margin:18px 0 8px;font-size:15px;color:var(--muted);font-weight:600}.two-col.eq>.card{margin:0}
 .bars{display:flex;gap:6px;align-items:flex-end;height:150px;padding-top:6px}.bcol{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;height:100%}
 .bp{flex:1;width:100%;display:flex;gap:2px;align-items:flex-end;justify-content:center}.bp i{display:block;width:42%;max-width:16px;border-radius:3px 3px 0 0;min-height:2px}.bi{background:var(--green-2)}.be{background:var(--gold)}
@@ -968,9 +968,8 @@ async function viewMonths() {
     <div class="mstats"><div><b>${k0(pk.paid)}</b><span>${L("المدفوع", "Paid")}</span></div><div><b>${k0(pk.spent)}</b><span>${L("المصروف", "Spent")}</span></div><div><b class="${pk.paid - pk.spent < 0 ? "neg" : ""}">${k0(pk.paid - pk.spent)}</b><span>${L("المتبقي", "Left")}</span></div></div></button>` : "";
   S.peace = pk;
   // a summary on top, then the months or the money (averages, totals, charts), one at a time
-  const cm = r.months.find((x) => x.month === cur) || r.months[0], pm = cm && r.months.find((x) => x.month === addDays(cm.month + "-01", -1).slice(0, 7));
-  const cNet = cm ? cm.income - cm.spent : 0, pNet = pm ? pm.income - pm.spent : null, dd = pNet ? Math.round(((cNet - pNet) / Math.abs(pNet)) * 100) : null;
-  const sum = cm ? `<div class="kpis sumk"><div class="kpi"><span>${L("دخل", "Income,")} ${esc(monthName(cm.month))}</span><b>${k0(cm.income)}</b></div><div class="kpi"><span>${L("المصروف", "Expenses")}</span><b>${k0(cm.spent)}</b></div><div class="kpi"><span>${L("الصافي", "Net")}</span><b class="${cNet < 0 ? "neg" : ""}">${k0(cNet)}</b></div><div class="kpi"><span>${L("مقابل الشهر اللي قبله", "Against the month before")}</span><b>${dd == null ? "—" : `<span class="delta ${dd > 0 ? "up" : dd < 0 ? "down" : "same"}">${dd > 0 ? "↑" : dd < 0 ? "↓" : "="} <bdi class="num">${Math.abs(dd)}%</bdi></span>`}</b></div></div>` : "";
+  const cm = r.months.find((x) => x.month === cur) || r.months[0], cNet = cm ? cm.income - cm.spent : 0;
+  const sum = cm ? `<div class="kpis sumk"><div class="kpi"><span>${L("دخل", "Income,")} ${esc(monthName(cm.month).split(" ")[0])}</span><b>${k0(cm.income)}</b></div><div class="kpi"><span>${L("المصروف", "Expenses")}</span><b>${k0(cm.spent)}</b></div><div class="kpi"><span>${L("الصافي", "Net")}</span><b class="${cNet < 0 ? "neg" : ""}">${k0(cNet)}</b></div></div>` : "";
   S.mview ??= "months"; S.mper ??= "3";
   const seg = `<div class="chips mseg">${[["months", L("الشهور", "Months")], ["fin", L("المالية", "Money")]].map(([k, t]) => `<button class="chip" data-mview="${k}" aria-pressed="${S.mview === k}">${t}</button>`).join("")}</div>`;
   // the charts read the month cards' own figures: income and expenses by category for the period chosen, and month against month
