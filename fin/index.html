@@ -106,6 +106,8 @@ button.row:hover{background:var(--mist)}
 .sw{display:inline-block;width:9px;height:9px;border-radius:3px;margin-inline-end:6px;vertical-align:middle}
 .stk{display:flex;height:26px;border-radius:8px;overflow:hidden;margin:10px 0 8px;background:var(--off)}.stk i{display:block;height:100%}.lg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--muted)}.lg span{display:inline-flex;align-items:center;gap:6px}.lg i{width:10px;height:10px;border-radius:3px;display:inline-block}.lg b{color:var(--ink);font-weight:600}
 .bnd{display:grid;grid-template-columns:minmax(90px,auto) 1fr auto;gap:6px 10px;align-items:center;font-size:13px;margin-top:8px}.bnd .t{height:12px;border-radius:6px;background:var(--off);overflow:hidden}.bnd .t i{display:block;height:100%;border-radius:6px}.bnd .v{color:var(--muted);white-space:nowrap}.bnd .v b{color:var(--ink);font-weight:600}
+.cl{display:grid;grid-template-columns:minmax(0,2.2fr) repeat(3,minmax(0,1fr)) 34px;gap:6px;align-items:end;margin-bottom:6px}.cl input,.cl select{width:100%}.cl .x{height:40px;padding:0}.cl.hd{font-size:12px;color:var(--muted);margin-bottom:2px}
+@media(max-width:600px){.cl{grid-template-columns:repeat(3,minmax(0,1fr)) 34px}.cl>:first-child{grid-column:1/-1}.cl.hd{display:none}}
 .mini{display:inline-flex;align-items:center;gap:6px}.mini i{display:inline-block;height:6px;border-radius:3px;background:var(--gold)}@media(max-width:600px){.mini i{display:none}}
 .avgc{margin-bottom:12px;border-color:var(--gold);display:block;width:100%;text-align:start;font:inherit;color:inherit;cursor:pointer}.avgc .mh{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .alltime{cursor:default}.mstats b.neg{color:var(--danger)}
@@ -157,7 +159,7 @@ dialog::backdrop{background:rgba(15,61,46,.45)}
 .dlg h3{margin:0 0 12px;font-size:18px;font-weight:600}
 .f{display:grid;gap:4px;margin-bottom:12px}
 .f>span{font-size:14px;color:var(--muted)}
-.f input,.f select,.f textarea{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;background:var(--paper);width:100%}
+.f input,.f select,.f textarea,.cl input,.cl select{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;background:var(--paper);width:100%}
 .f textarea{min-height:64px;resize:vertical}
 .big{font-size:28px!important;font-weight:600;text-align:center}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -393,6 +395,52 @@ async function viewTop() {
     [L("من الدخل", "Share"), (c) => `<span class="mini"><i style="width:${Math.max(3, Math.round((c.spent / top) * 48))}px"></i>${pct(c.spent)}%</span>`, 1]], rows)}`;
 }
 // ---------- products: the selling price (from the platform), Darak's cost and the difference ----------
+// the sales calculator's inputs stay while the page is open
+S.sc ??= { lines: [], months: 6, growth: 0, fixed: null };
+// a forecast from products and monthly counts: sales, cost and profit month by month, after the fixed costs
+function salesCalc(live) {
+  const sc = S.sc, nm = (p) => esc(EN ? p.en || p.ar : p.ar);
+  if (!sc.lines.length && live.length) sc.lines.push({ id: live[0].id, qty: 10, price: live[0].price, cost: live[0].cost ?? 0 });
+  const val = (v) => { const n = Number(digits(v)); return String(v ?? "").trim() && Number.isFinite(n) ? n : 0; };
+  const draw = () => {
+    $("#sLines").innerHTML = sc.lines.map((x, i) => `<div class="cl" data-i="${i}"><select data-f="id">${live.map((p) => `<option value="${p.id}" ${p.id === x.id ? "selected" : ""}>${nm(p)}</option>`).join("")}</select>
+      <input class="num" data-f="qty" inputmode="decimal" value="${x.qty}" aria-label="${L("العدد بالشهر", "A month")}"><input class="num" data-f="price" inputmode="decimal" value="${x.price}" aria-label="${L("السعر", "Price")}"><input class="num" data-f="cost" inputmode="decimal" value="${x.cost}" aria-label="${L("التكلفة", "Cost")}">
+      <button type="button" class="btn quiet x" data-del="${i}" aria-label="${L("إزالة", "Remove")}">×</button></div>`).join("");
+    calc();
+  };
+  const calc = () => {
+    const months = Math.min(36, Math.max(1, Math.round(val(sc.months)) || 1)), g = val(sc.growth) / 100, fixed = val(sc.fixed);
+    const s0 = sc.lines.reduce((t, x) => t + val(x.qty) * val(x.price), 0), c0 = sc.lines.reduce((t, x) => t + val(x.qty) * val(x.cost), 0), u0 = sc.lines.reduce((t, x) => t + val(x.qty), 0);
+    const start = addDays(S.today.slice(0, 7) + "-01", 32).slice(0, 7);
+    const rows = [];
+    for (let k = 0; k < months; k++) {
+      const f = Math.pow(1 + g, k), ym = addDays(addDays(start + "-01", 31 * k).slice(0, 7) + "-01", 0).slice(0, 7);
+      rows.push({ ym, sale: s0 * f, cost: c0 * f, net: (s0 - c0) * f - fixed });
+    }
+    const tS = rows.reduce((t, x) => t + x.sale, 0), tN = rows.reduce((t, x) => t + x.net, 0), mg = s0 ? ((s0 - c0) / s0) * 100 : 0;
+    const per = u0 ? (s0 - c0) / u0 : 0, be = per > 0 && fixed ? Math.ceil(fixed / per) : null;
+    const max = Math.max(...rows.map((x) => x.sale), 1), r0 = (v) => k0(Math.round(v));
+    const cell = (v, t, neg) => `<div><b class="${neg ? "neg" : ""}">${v}</b><span>${t}</span></div>`;
+    $("#sOut").innerHTML = `<div class="mstats" style="margin-top:12px">${cell(r0(s0), L("مبيعات الشهر", "Sales a month"))}${cell(r0(s0 - c0), L("الربح قبل الثابتة", "Profit before fixed"), s0 - c0 < 0)}${cell(`${Math.round(mg * 10) / 10}%`, L("الهامش", "Margin"), mg < 0)}</div>
+      <div class="mstats">${cell(r0(tS), L(`مبيعات ${months} شهر`, `${months}-month sales`))}${cell(r0(tN), L("الصافي بعد الثابتة", "Net after fixed"), tN < 0)}${cell(be != null ? `<bdi class="num">${be}</bdi>` : "—", L("طلبات التعادل بالشهر", "Orders to break even a month"), be != null && be > u0)}</div>
+      <div class="bnd" style="margin-top:12px">${rows.map((x) => `<div>${esc(monthName(x.ym))}</div><div class="t"><i style="width:${Math.max((x.sale / max) * 100, 1)}%;background:${x.net < 0 ? "var(--danger)" : "var(--green-2)"}"></i></div><div class="v"><b>${r0(x.sale)}</b> · <span class="${x.net < 0 ? "neg" : ""}">${r0(x.net)}</span></div>`).join("")}</div>
+      <div class="lg" style="margin-top:8px"><span><i style="background:var(--green-2)"></i>${L("المبيعات · الصافي", "Sales · net")}</span><span><i style="background:var(--danger)"></i>${L("شهر بخسارة", "A month at a loss")}</span></div>`;
+  };
+  $("#sLines").oninput = (e) => { const r = e.target.closest("[data-i]"), f = e.target.dataset.f; if (!r || !f || f === "id") return; sc.lines[r.dataset.i][f] = e.target.value; calc(); };
+  $("#sLines").onchange = (e) => { const r = e.target.closest("[data-i]"); if (!r || e.target.dataset.f !== "id") return; const p = live.find((y) => y.id === e.target.value); Object.assign(sc.lines[r.dataset.i], { id: p.id, price: p.price, cost: p.cost ?? 0 }); draw(); };
+  $("#sLines").onclick = (e) => { const b = e.target.closest("[data-del]"); if (b) { sc.lines.splice(Number(b.dataset.del), 1); draw(); } };
+  $("#sAdd").onclick = () => { const p = live.find((y) => !sc.lines.some((x) => x.id === y.id)) || live[0]; if (p) sc.lines.push({ id: p.id, qty: 1, price: p.price, cost: p.cost ?? 0 }); draw(); };
+  $("#sM").oninput = (e) => { sc.months = e.target.value; calc(); };
+  $("#sG").oninput = (e) => { sc.growth = e.target.value; calc(); };
+  $("#sF").oninput = (e) => { sc.fixed = e.target.value; calc(); };
+  draw();
+  // the fixed costs come in from the assets page's figures the first time, and can be changed here
+  if (sc.fixed == null) api("assets.list").then((r) => {
+    if (!r.ok || sc.fixed != null || !$("#sF")) return;
+    const f = r.fixed, t = [f.dep, f.depAdmin, f.payroll || f.wages, f.housing, ...f.recur.map((x) => x.amount)].reduce((a, b) => a + (Number(b) || 0), 0);
+    sc.fixed = String(Math.round(t)); $("#sF").value = sc.fixed; calc();
+  });
+}
 async function viewProd() {
   const m = $("#main");
   m.innerHTML = `<div class="bar"><h2>${L("المنتجات", "Products")}</h2></div><div id="pBody">${skel(4)}</div>`;
@@ -434,7 +482,14 @@ async function viewProd() {
       <label class="f"><span>${L("منتج", "Product")}</span><select id="cP"><option value="">—</option>${live.map((p) => `<option value="${p.id}">${esc(EN ? p.en || p.ar : p.ar)}</option>`).join("")}</select></label>
       <div class="two"><label class="f"><span>${L("التكلفة", "Cost")}</span><input class="num" id="cC" inputmode="decimal"></label><label class="f"><span>${L("سعر البيع", "Selling price")}</span><input class="num" id="cS" inputmode="decimal"></label></div>
       <label class="f"><span>${L("الهامش اللي تبيه %", "Target margin %")}</span><input class="num" id="cM" inputmode="decimal" placeholder="35"></label>
-      <div class="mstats" id="cOut"></div></div>`;
+      <div class="mstats" id="cOut"></div></div>
+    <div class="card" style="margin-top:12px"><h3>${L("حاسبة المبيعات", "Sales calculator")}</h3>
+      <div class="cl hd"><div>${L("المنتج", "Product")}</div><div>${L("العدد بالشهر", "A month")}</div><div>${L("السعر", "Price")}</div><div>${L("التكلفة", "Cost")}</div><div></div></div>
+      <div id="sLines"></div>
+      <button type="button" class="btn ghost" id="sAdd">+ ${L("منتج", "Product")}</button>
+      <div class="two" style="margin-top:12px"><label class="f"><span>${L("كم شهر", "Months")}</span><input class="num" id="sM" inputmode="numeric" value="${S.sc.months}"></label><label class="f"><span>${L("النمو الشهري %", "Monthly growth %")}</span><input class="num" id="sG" inputmode="decimal" value="${S.sc.growth}"></label></div>
+      <label class="f"><span>${L("التكاليف الثابتة بالشهر", "Fixed costs a month")}</span><input class="num" id="sF" inputmode="decimal" value="${S.sc.fixed ?? ""}" placeholder="0"></label>
+      <div id="sOut"></div></div>`;
   $("#pBody").innerHTML = head + calc + `<h3 style="margin:16px 0 8px">${L("المنتجات", "Products")}</h3>` + Object.entries(byBrand).map(([b, rows]) => `<div class="day"><span>${esc(brandName(b))}</span></div>${tbl([
     [L("المنتج", "Product"), (p) => `${esc(EN ? p.en || p.ar : p.ar)} ${p.kind === "sub" ? `<span class="pill sky">${L("اشتراك", "Subscription")}</span>` : ""}${p.active ? "" : ` <span class="pill off">${L("مخفي", "Hidden")}</span>`}`, 0, "wr"],
     [L("القسم", "Department"), (p) => esc(secName(p.sectionId)) || "—", 0, "hm"],
@@ -453,6 +508,7 @@ async function viewProd() {
     $("#cOut").innerHTML = cell(diff != null ? k0(Math.round(diff * 100) / 100) : "—", L("الفرق", "Difference"), diff < 0) + cell(mg != null ? `${r1(mg)}%` : "—", L("الهامش", "Margin"), mg < 0) + cell(ask != null ? k0(Math.ceil(ask)) : "—", L("السعر للهامش المطلوب", "Price for the target"));
   };
   ["#cC", "#cS", "#cM"].forEach((id) => ($(id).oninput = out));
+  salesCalc(live);
   $("#cP").onchange = () => { const p = live.find((x) => x.id === $("#cP").value); $("#cC").value = p && p.cost != null ? p.cost : ""; $("#cS").value = p ? p.price : ""; out(); };
   out();
 }
