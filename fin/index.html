@@ -89,6 +89,11 @@ button.row:hover{background:var(--mist)}
 .kpi span{display:block;color:var(--muted);font-size:13.5px}
 .kpi b{display:block;font-size:22px;font-weight:600;margin-top:2px}
 .kpi.pos b{color:var(--accent)} .kpi.neg b{color:var(--danger)} .kpi.wait b{color:var(--warn)}
+.sumk{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:600px){.sumk{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mseg{margin:0 0 14px}.msec{margin:18px 0 8px;font-size:15px;color:var(--muted);font-weight:600}.two-col.eq>.card{margin:0}
+.bars{display:flex;gap:6px;align-items:flex-end;height:150px;padding-top:6px}.bcol{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;height:100%}
+.bp{flex:1;width:100%;display:flex;gap:2px;align-items:flex-end;justify-content:center}.bp i{display:block;width:42%;max-width:16px;border-radius:3px 3px 0 0;min-height:2px}.bi{background:var(--green-2)}.be{background:var(--gold)}
+.bcol small{font-size:11px;color:var(--muted);white-space:nowrap}
 .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 .mcard{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;text-align:start;display:flex;flex-direction:column;gap:10px;width:100%}
 .mcard:hover{border-color:var(--green-2)}
@@ -952,13 +957,43 @@ async function viewMonths() {
   // the cost of a visit: each department's visit-cost categories over every visit it did (door seals: over its orders), since the start and month by month
   const gv = {}; r.months.forEach((x) => Object.entries(x.byGroup || {}).forEach(([k, v]) => { if (k === "-") return; const g = (gv[k] ??= { units: 0, cost: 0 }); g.units += v.units || 0; g.cost += v.cost || 0; }));
   const gk = GROUPS.map((g) => g.key).filter((k) => gv[k] && gv[k].units);
-  const pv = gk.length ? `<details class="card"><summary><b>${L("تكلفة الزيارة", "Cost per visit")}</b> <span class="hint">· ${gk.map((k) => `${esc(groupName(k))} ${sar(Math.round((gv[k].cost / gv[k].units) * 100) / 100)}`).join(" · ")}</span></summary>
+  const pv = gk.length ? `<details class="card" open><summary><b>${L("تكلفة الزيارة", "Cost per visit")}</b></summary>
+    <div style="margin-top:8px">${gk.map((k) => `<div class="hrow"><div class="nm">${esc(groupName(k))}</div><div></div><div class="val">${sar(Math.round((gv[k].cost / gv[k].units) * 100) / 100)}</div></div>`).join("")}</div>
     ${(r.closes || []).length ? `<div class="scroll" style="margin-top:10px"><table class="mt"><thead><tr><th>${L("الشهر", "Month")}</th>${gk.map((k) => `<th>${esc(groupName(k))}</th>`).join("")}</tr></thead><tbody>${r.closes.map((c) => `<tr><td>${esc(monthName(c.month))}</td>${gk.map((k) => { const v = c.byGroup?.[k]; return `<td>${v && v.units && v.cost > 0 ? sar(Math.round((v.cost / v.units) * 100) / 100) : "—"}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : ""}</details>` : "";
   // the Peace of Mind package: what its members paid, what their orders outside garden care cost, and what is left
   const pk = r.peace, pkc = pk ? `<button class="card avgc" data-peace><div class="mh"><b>${L("باقة راحة البال", "Peace of Mind package")}</b><span class="pill">${L(`${pk.members.length} مشتركين`, `${pk.members.length} members`)}</span></div>
     <div class="mstats"><div><b>${k0(pk.paid)}</b><span>${L("المدفوع", "Paid")}</span></div><div><b>${k0(pk.spent)}</b><span>${L("المصروف", "Spent")}</span></div><div><b class="${pk.paid - pk.spent < 0 ? "neg" : ""}">${k0(pk.paid - pk.spent)}</b><span>${L("المتبقي", "Left")}</span></div></div></button>` : "";
   S.peace = pk;
-  $("#mBody").innerHTML = avg + all + pkc + pv + (r.months.length ? `<div class="mgrid">${r.months.map((x, i) => {
+  // a summary on top, then the months or the money (averages, totals, charts), one at a time
+  const cm = r.months.find((x) => x.month === cur) || r.months[0], pm = cm && r.months.find((x) => x.month === addDays(cm.month + "-01", -1).slice(0, 7));
+  const cNet = cm ? cm.income - cm.spent : 0, pNet = pm ? pm.income - pm.spent : null, dd = pNet ? Math.round(((cNet - pNet) / Math.abs(pNet)) * 100) : null;
+  const sum = cm ? `<div class="kpis sumk"><div class="kpi"><span>${L("دخل", "Income,")} ${esc(monthName(cm.month))}</span><b>${k0(cm.income)}</b></div><div class="kpi"><span>${L("المصروف", "Expenses")}</span><b>${k0(cm.spent)}</b></div><div class="kpi"><span>${L("الصافي", "Net")}</span><b class="${cNet < 0 ? "neg" : ""}">${k0(cNet)}</b></div><div class="kpi"><span>${L("مقابل الشهر اللي قبله", "Against the month before")}</span><b>${dd == null ? "—" : `<span class="delta ${dd > 0 ? "up" : dd < 0 ? "down" : "same"}">${dd > 0 ? "↑" : dd < 0 ? "↓" : "="} <bdi class="num">${Math.abs(dd)}%</bdi></span>`}</b></div></div>` : "";
+  S.mview ??= "months"; S.mper ??= "3";
+  const seg = `<div class="chips mseg">${[["months", L("الشهور", "Months")], ["fin", L("المالية", "Money")]].map(([k, t]) => `<button class="chip" data-mview="${k}" aria-pressed="${S.mview === k}">${t}</button>`).join("")}</div>`;
+  // the charts read the month cards' own figures: income and expenses by category for the period chosen, and month against month
+  const per = S.mper === "m" ? r.months.filter((x) => x.month === cm?.month) : S.mper === "3" ? r.months.slice(0, 3) : r.months;
+  const add = (key) => { const o = {}; per.forEach((x) => Object.entries(x[key] || {}).forEach(([k, v]) => (o[k] = (o[k] || 0) + Number(v || 0)))); return o; };
+  const catCard = (title, obj) => {
+    const rows = Object.entries(obj).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]), tot = rows.reduce((t, x) => t + x[1], 0);
+    return fo(title === "inc" ? "mInc" : "mExp") + `<summary><h3>${title === "inc" ? L("الدخل حسب التصنيف", "Income by category") : L("المصاريف حسب التصنيف", "Expenses by category")}</h3></summary>
+      ${tot ? `<div class="stk">${rows.map(([k, v]) => `<i style="width:${(v / tot) * 100}%;background:${catColor(k)}" title="${esc(catName(k))}"></i>`).join("")}</div>
+      ${rows.map(([k, v]) => `<div class="hrow"><div class="nm"><i class="sw" style="background:${catColor(k)}"></i>${esc(catName(k))}</div><div class="hint">${Math.round((v / tot) * 1000) / 10}%</div><div class="val">${sar(v)}</div></div>`).join("")}
+      <div class="hrow" style="font-weight:600"><div class="nm">${L("المجموع", "Total")}</div><div></div><div class="val">${sar(tot)}</div></div>` : `<p class="hint">${L("لا يوجد", "Nothing")}</p>`}</details>`;
+  };
+  const trend = r.months.slice(0, 12).reverse(), tmax = Math.max(...trend.map((x) => Math.max(x.income, x.spent)), 1);
+  const trendCard = fo("mTrend") + `<summary><h3>${L("الدخل والمصروف شهر بشهر", "Income and expenses month by month")}</h3></summary>
+    <div class="bars">${trend.map((x) => `<div class="bcol" title="${esc(monthName(x.month))}"><div class="bp"><i class="bi" style="height:${(x.income / tmax) * 100}%"></i><i class="be" style="height:${(x.spent / tmax) * 100}%"></i></div><small>${esc(monthName(x.month).split(" ")[0])}</small></div>`).join("")}</div>
+    <div class="lg" style="margin-top:8px"><span><i style="background:var(--green-2)"></i>${L("الدخل", "Income")}</span><span><i style="background:var(--gold)"></i>${L("المصروف", "Expenses")}</span></div></details>`;
+  const money = `<h3 class="msec">${L("المتوسطات", "Averages")}</h3><div class="two-col eq" style="margin-top:0">${avg}${pv}</div>
+    <h3 class="msec">${L("الإجمالي", "Totals")}</h3><div class="two-col eq" style="margin-top:0">${all}${pkc}</div>
+    <div class="bar msec" style="margin-bottom:8px"><h3 style="margin:0">${L("الإنفوقرافيك", "Charts")}</h3><div class="chips">${[["m", L("هالشهر", "This month")], ["3", L("آخر 3 شهور", "Last 3 months")], ["all", L("منذ البداية", "Since the start")]].map(([k, t]) => `<button class="chip" data-mper="${k}" aria-pressed="${S.mper === k}">${t}</button>`).join("")}</div></div>
+    <div class="two-col eq" style="margin-top:0">${catCard("inc", add("incCat"))}${catCard("exp", add("expCat"))}</div>
+    <div style="margin-top:12px">${trendCard}</div>`;
+  $("#mBody").onclick = (e) => {
+    const v = e.target.closest("[data-mview]"); if (v) { S.mview = v.dataset.mview; e.stopPropagation(); return viewMonths(); }
+    const pr = e.target.closest("[data-mper]"); if (pr) { S.mper = pr.dataset.mper; e.stopPropagation(); return viewMonths(); }
+  };
+  $("#mBody").innerHTML = sum + seg + (S.mview === "fin" ? money : (r.months.length ? `<div class="mgrid">${r.months.map((x, i) => {
     const net = x.income - x.spent, prev = r.months[i + 1];
     let delta = "";
     if (x.month !== cur && prev && prev.month === addDays(x.month + "-01", -1).slice(0, 7)) {
@@ -973,7 +1008,7 @@ async function viewMonths() {
       ${brandShare(x.brands)}
     </button>`;
   }).join("")}</div>` : `<div class="list"><div class="empty">${L("لا توجد سجلات", "No records")}</div></div>`)
-  + (bal.length ? `<div class="card" style="margin-top:14px"><h3>${L("العهد الحالية", "Custody now")}</h3>${bal.map((b) => `<div class="hrow"><div class="nm">${esc(teamName(b.teamId))}</div><div></div><div class="val">${sar(b.left)}</div></div>`).join("")}</div>` : "");
+  + (bal.length ? `<div class="card" style="margin-top:14px"><h3>${L("العهد الحالية", "Custody now")}</h3>${bal.map((b) => `<div class="hrow"><div class="nm">${esc(teamName(b.teamId))}</div><div></div><div class="val">${sar(b.left)}</div></div>`).join("")}</div>` : ""));
 }
 // the Peace of Mind package, laid out like the garden average: the totals, the members, then month by month the orders it paid for
 async function viewPeace() {
