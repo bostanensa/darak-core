@@ -30,7 +30,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .num{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
-header.top{background:var(--head);color:#fff;padding:14px 20px 0;position:sticky;top:0;z-index:5}
+header.top{background:var(--head);color:#fff;padding:14px max(16px,calc((100% - 948px) / 2)) 0;position:sticky;top:0;z-index:5}
 .brand{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
 .brand b{font-size:24px;font-weight:600}
 .brand span{color:#E3C77E;font-size:14px}
@@ -93,7 +93,7 @@ button.row:hover{background:var(--mist)}
 .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 .mcard{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;text-align:start;display:flex;flex-direction:column;gap:10px;width:100%}
 .mcard:hover{border-color:var(--green-2)}
-.mcard .mh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mcard .mh{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;min-width:0}.mcard .mh .pill{font-size:11.5px;padding-inline:7px;white-space:nowrap}.mcard .mh b{white-space:nowrap}
 .mcard .mh b{font-size:17px;font-weight:600;margin-inline-end:auto}
 .mbig{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .mbig b{font-size:30px;font-weight:600;line-height:1.1}
@@ -112,7 +112,7 @@ button.row:hover{background:var(--mist)}
 .mstats span{font-size:12.5px;color:var(--muted)}
 .glegend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-bottom:10px}
 .glegend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:5px;vertical-align:middle}
-.hrow{display:grid;grid-template-columns:minmax(110px,170px) 1fr 112px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.hrow{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(96px,auto);gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14.5px}
 .hrow:last-child{border-bottom:0}
 .hrow .nm{font-weight:500}
 .hrow .val{white-space:nowrap;font-weight:600;text-align:end}
@@ -127,7 +127,7 @@ button.row:hover{background:var(--mist)}
 .dlab{display:flex;gap:2px;font-size:11px;color:var(--muted);margin-top:4px}
 .dlab span{flex:1;text-align:center;min-width:0}
 details.card>summary{cursor:pointer;list-style-position:inside}
-.two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;align-items:start}
+.two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;align-items:start}.two-col>.card{margin-bottom:0}.two-col.eq{align-items:stretch;margin-top:12px}.hrow .val{text-align:end}
 .kpi small{display:block;margin-top:2px}
 .scroll{overflow-x:auto}
 table.mt{width:100%;border-collapse:collapse;font-size:14.5px}
@@ -137,9 +137,10 @@ table.mt tr.tot td{background:var(--mist)}
 .tw{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);margin:8px 0 12px}
 table.dt td{vertical-align:middle}table.dt th:first-child,table.dt td:first-child{padding-inline-start:14px}
 table.dt tbody tr[data-exp],table.dt tbody tr[data-inc],table.dt tbody tr[data-prod],table.dt tbody tr[data-as],table.dt tbody tr[data-ls],table.dt tbody tr[data-hr]{cursor:pointer}
-table.dt tbody tr:hover{background:var(--mist)}table.dt th.n,table.dt td.n{text-align:end}
+table.dt tbody tr:hover{background:var(--mist)}table.dt th.n,table.dt td.n{text-align:end;width:1%}table.dt th:last-child,table.dt td:last-child{padding-inline-end:14px}table.dt td.wr{white-space:normal;min-width:140px}table.dt tbody tr:first-child td{border-top-color:var(--line)}
+@media (max-width:560px){table.dt .hm{display:none}table.mt th,table.mt td{padding:8px 7px}table.dt{font-size:14px}table.dt td.wr{min-width:120px}main{padding-inline:12px}header.top{padding-inline:12px}}
 details.catg .tw{margin:10px 0 0;border:0;border-radius:0;background:none}
-.teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
 .team{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
 .team b{font-size:16px}
 .team .left{font-size:24px;font-weight:600;margin:4px 0}
@@ -291,8 +292,10 @@ const digits = (v) => String(v ?? "").replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦
 const dark = () => document.documentElement.dataset.theme === "dark";
 const n2 = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 // every list on the main tabs is one table: cols = [heading, cell(x), number column?], at(x) gives the row's click attribute
-const tbl = (cols, rows, at = () => "", empty = "") => rows.length ? `<div class="scroll tw"><table class="mt dt"><thead><tr>${cols.map(([h, , n]) => `<th${n ? ' class="n"' : ""}>${h}</th>`).join("")}</tr></thead>
-  <tbody>${rows.map((x, i) => `<tr ${at(x)}>${cols.map(([, f, n]) => (n ? `<td class="n"><bdi class="num">${f(x, i)}</bdi></td>` : `<td>${f(x, i)}</td>`)).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="empty">${empty || "—"}</div>`;
+// the fourth item marks a column: "hm" hides it on a phone, "wr" lets long text wrap
+const tbl = (cols, rows, at = () => "", empty = "") => { const cl = (n, k) => { const c = [n ? "n" : "", k || ""].join(" ").trim(); return c ? ` class="${c}"` : ""; };
+  return rows.length ? `<div class="scroll tw"><table class="mt dt"><thead><tr>${cols.map(([h, , n, k]) => `<th${cl(n, k === "wr" ? "" : k)}>${h}</th>`).join("")}</tr></thead>
+  <tbody>${rows.map((x, i) => `<tr ${at(x)}>${cols.map(([, f, n, k]) => `<td${cl(n, k)}>${n ? `<bdi class="num">${f(x, i)}</bdi>` : f(x, i)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="empty">${empty || "—"}</div>`; };
 const clip = (t, n = 40) => { t = String(t || ""); return esc(t.length > n ? t.slice(0, n) + "…" : t); };
 const sar = (n) => `<bdi class="num">${n2(n)}</bdi> ${L("ر.س", "SAR")}`;
 const catOf = (id) => S.cats.find((c) => c.id === id);
@@ -352,8 +355,8 @@ async function viewTop() {
   if (!r.rows.length) { $("#tBody").innerHTML = `<div class="empty">${L("ما فيه مدفوعات مسجلة", "No payments on record")}</div>`; return; }
   const total = r.rows.reduce((s, c) => s + c.spent, 0), orders = r.rows.reduce((s, c) => s + c.orders, 0);
   $("#tBody").innerHTML = `<p class="hint">${r.rows.length} ${L("عميل", "customers")} · ${orders} ${L("طلب", "orders")} · ${sar(total)}</p>${tbl([
-    ["#", (c, i) => i + 1, 1], [L("العميل", "Customer"), (c) => esc(c.name)], [L("الرمز", "Code"), (c) => `<bdi class="num">${esc(c.code || "—")}</bdi>`],
-    [L("الطلبات", "Orders"), (c) => n2(c.orders), 1], [L("المدفوع", "Paid"), (c) => n2(c.spent), 1], [L("آخر دفع", "Last paid"), (c) => (c.last ? `<bdi class="num">${esc(c.last)}</bdi>` : "—")],
+    ["#", (c, i) => i + 1, 1], [L("العميل", "Customer"), (c) => esc(c.name), 0, "wr"], [L("الرمز", "Code"), (c) => `<bdi class="num">${esc(c.code || "—")}</bdi>`, 0, "hm"],
+    [L("الطلبات", "Orders"), (c) => n2(c.orders), 1], [L("المدفوع", "Paid"), (c) => n2(c.spent), 1], [L("آخر دفع", "Last paid"), (c) => (c.last ? `<bdi class="num">${esc(c.last)}</bdi>` : "—"), 0, "hm"],
     [L("من الدخل", "Share"), (c) => (total ? `${Math.round((c.spent / total) * 1000) / 10}%` : "—"), 1]], r.rows)}`;
 }
 // ---------- products: the selling price (from the platform), Darak's cost and the difference ----------
@@ -367,8 +370,8 @@ async function viewProd() {
   const byBrand = {};
   for (const p of r.rows) (byBrand[p.brandId] ??= []).push(p);
   $("#pBody").innerHTML = Object.entries(byBrand).map(([b, rows]) => `<div class="day"><span>${esc(brandName(b))}</span></div>${tbl([
-    [L("المنتج", "Product"), (p) => `${esc(EN ? p.en || p.ar : p.ar)} ${p.kind === "sub" ? `<span class="pill sky">${L("اشتراك", "Subscription")}</span>` : ""}${p.active ? "" : ` <span class="pill off">${L("مخفي", "Hidden")}</span>`}`],
-    [L("القسم", "Department"), (p) => esc(secName(p.sectionId)) || "—"],
+    [L("المنتج", "Product"), (p) => `${esc(EN ? p.en || p.ar : p.ar)} ${p.kind === "sub" ? `<span class="pill sky">${L("اشتراك", "Subscription")}</span>` : ""}${p.active ? "" : ` <span class="pill off">${L("مخفي", "Hidden")}</span>`}`, 0, "wr"],
+    [L("القسم", "Department"), (p) => esc(secName(p.sectionId)) || "—", 0, "hm"],
     [L("البيع", "Sale"), (p) => `${p.priceFrom ? L("من ", "from ") : ""}${n2(p.price)}`, 1],
     [L("التكلفة", "Cost"), (p) => (p.cost != null ? n2(p.cost) : "—"), 1],
     [L("الفرق", "Difference"), (p) => (p.kind === "sub" ? "—" : p.diff == null ? `<span class="pill wait">${L("بدون تكلفة", "No cost")}</span>` : n2(p.diff)), 1],
@@ -437,9 +440,9 @@ async function viewAssets() {
   const rate = `<div class="card"><h3>${L("نسبة الإهلاك لكل الأصول", "One rate for every asset")}</h3><div class="two"><label class="f"><span>${L("الإهلاك الشهري %", "Monthly depreciation %")}</span><input class="num" id="bR" inputmode="decimal" value="${on[0]?.rate ?? 3.5}"></label><div class="f" style="align-self:end"><button class="btn quiet" id="bRgo">${L("تطبيق على الأصول الشغالة", "Apply to assets in service")}</button></div></div></div>`;
   const groups = AKINDS.map(([k, n]) => [k, n, r.rows.filter((x) => x.kind === k)]).filter((g) => g[2].length);
   const list = groups.map(([k, n, xs]) => `<details class="card catg" open><summary><span class="nm">${esc(n)}</span><span class="pill num">${xs.length}</span><span class="hint">${sar(xs.filter((x) => x.status === "active").reduce((t, x) => t + x.thisMonth, 0))} / ${L("شهر", "mo")}</span></summary>
-    ${tbl([[L("الأصل", "Asset"), (x) => `${esc(x.name)} ${aSignal(x)}`], [L("التكلفة", "Cost"), (x) => n2(x.cost), 1], [L("الإهلاك بالشهر", "A month"), (x) => n2(x.monthly), 1],
-      [L("القيمة الحالية", "Now worth"), (x) => n2(x.book), 1], [L("العمر", "Life"), (x) => `<bdi class="num">${x.used}/${x.life}</bdi>`], [L("الصيانة", "Upkeep"), (x) => (x.maint ? n2(x.maint) : "—"), 1]], xs, (x) => `data-as="${x.id}"`)}</details>`).join("");
-  $("#aBody").innerHTML = kpis + `<div class="two-col"><div>${list || `<div class="empty">${L("ما فيه أصول", "No assets")}</div>`}</div><div>${fixed}${tech}${est}${rate}</div></div>`;
+    ${tbl([[L("الأصل", "Asset"), (x) => `${esc(x.name)} ${aSignal(x)}`, 0, "wr"], [L("التكلفة", "Cost"), (x) => n2(x.cost), 1], [L("الإهلاك بالشهر", "A month"), (x) => n2(x.monthly), 1, "hm"],
+      [L("القيمة الحالية", "Now worth"), (x) => n2(x.book), 1], [L("العمر", "Life"), (x) => `${x.used}/${x.life}`, 1, "hm"], [L("الصيانة", "Upkeep"), (x) => (x.maint ? n2(x.maint) : "—"), 1, "hm"]], xs, (x) => `data-as="${x.id}"`)}</details>`).join("");
+  $("#aBody").innerHTML = kpis + `${list || `<div class="empty">${L("ما فيه أصول", "No assets")}</div>`}<div class="two-col eq">${fixed}${tech}${est}${rate}</div>`;
   const calc = () => {
     const c = Number(digits($("#eC").value)), p = Number(digits($("#eR").value)), o = $("#eOut").querySelectorAll("b");
     const ok = c > 0 && p > 0 && p <= 100, mo = ok ? (c * p) / 100 : 0;
@@ -508,8 +511,8 @@ async function viewRent() {
   $("#addLs").onclick = () => leaseForm();
   const on = r.rows.filter((x) => x.active);
   $("#lBody").innerHTML = `<div class="kpis"><div class="kpi"><span>${L("أماكن مستأجرة", "Places rented")}</span><b>${k0(on.length)}</b></div><div class="kpi"><span>${L("الإيجار بالشهر", "Rent a month")}</span><b>${sar(on.reduce((t, x) => t + x.rent, 0))}</b></div></div>
-    ${tbl([[L("المكان", "Place"), (x) => `${esc(x.name)}${x.active ? "" : ` <span class="pill wait">${L("منتهي", "Ended")}</span>`}`], [L("النوع", "Kind"), (x) => esc(L(...LKIND[x.kind]))],
-      [L("القسم", "Department"), (x) => (x.sectionId ? esc(secName(x.sectionId)) : L("عام", "General"))], [L("من", "From"), (x) => (x.startOn ? dayLabel(x.startOn) : "—")],
+    ${tbl([[L("المكان", "Place"), (x) => `${esc(x.name)}${x.active ? "" : ` <span class="pill wait">${L("منتهي", "Ended")}</span>`}`], [L("النوع", "Kind"), (x) => esc(L(...LKIND[x.kind])), 0, "hm"],
+      [L("القسم", "Department"), (x) => (x.sectionId ? esc(secName(x.sectionId)) : L("عام", "General"))], [L("من", "From"), (x) => (x.startOn ? dayLabel(x.startOn) : "—"), 0, "hm"],
       [L("الإيجار بالشهر", "Rent a month"), (x) => n2(x.rent), 1], [L("المدفوع", "Paid"), (x) => n2(x.paid), 1]], r.rows, (x) => `data-ls="${x.id}"`, L("ما فيه أماكن مستأجرة", "No rented places yet"))}`;
   $("#lBody").onclick = (e) => { const b = e.target.closest("[data-ls]"); if (b) leaseForm(S.leases.find((x) => x.id === b.dataset.ls)); };
 }
@@ -559,8 +562,8 @@ async function viewHr() {
   const where = (x) => x.teams.length ? `<span class="pill">${x.teams.map((t) => esc(t.name) + (t.leader ? ` · ${L("قائد", "lead")}` : "")).join("، ")}</span>` : x.workerId ? `<span class="pill wait">${L("مو في فريق", "In no team")}</span>` : `<span class="pill wait">${L("مو في العمليات", "Not in operations")}</span>`;
   const free = r.workers.filter((w) => w.working && !w.linked);
   $("#hBody").innerHTML = `<div class="kpis"><div class="kpi"><span>${L("على رأس العمل", "Working")}</span><b>${k0(on.length)}</b></div><div class="kpi"><span>${L("الرواتب بالشهر", "Salaries a month")}</span><b>${sar(on.reduce((t, x) => t + x.salary, 0))}</b></div></div>
-    ${tbl([[L("الاسم", "Name"), (x) => `${esc(x.name)} ${x.active ? where(x) : `<span class="pill">${L("منتهي", "Left")}</span>`}`], [L("المسمى", "Position"), (x) => esc(x.title || "—")],
-      [L("القسم", "Department"), (x) => (x.sectionId ? esc(secName(x.sectionId)) : L("عام", "General"))], [L("من", "From"), (x) => (x.startOn ? dayLabel(x.startOn) : "—")],
+    ${tbl([[L("الاسم", "Name"), (x) => `${esc(x.name)} ${x.active ? where(x) : `<span class="pill">${L("منتهي", "Left")}</span>`}`], [L("المسمى", "Position"), (x) => esc(x.title || "—"), 0, "hm"],
+      [L("القسم", "Department"), (x) => (x.sectionId ? esc(secName(x.sectionId)) : L("عام", "General"))], [L("من", "From"), (x) => (x.startOn ? dayLabel(x.startOn) : "—"), 0, "hm"],
       [L("الراتب", "Salary"), (x) => n2(x.salary), 1], [L("منه كاش", "Cash"), (x) => (x.cashPart ? n2(x.cashPart) : "—"), 1]], r.rows, (x) => `data-hr="${x.id}"`, L("ما فيه موظفين", "No one yet"))}
     ${free.length ? `<div class="card" style="margin-top:14px"><h3>${L("في العمليات بدون راتب", "In operations with no salary")}</h3>${free.map((w) => `<div class="hrow"><div class="nm">${esc(w.name)}</div><div class="hint">${w.teams.map((t) => esc(t.name)).join("، ") || "—"}</div><div class="val"><button class="btn quiet" data-hrw="${w.id}">+ ${L("راتب", "Salary")}</button></div></div>`).join("")}</div>` : ""}`;
   $("#hBody").onclick = (e) => {
@@ -649,9 +652,9 @@ async function viewStock() {
       <div class="kpi"><span>${L("لو انباع كله", "If all sold")}</span><b>${sar(Math.round(sale * 100) / 100)}</b>${sale ? `<small class="hint">${L("ربح", "Profit")} ${sar(Math.round((sale - saleCost) * 100) / 100)} · ${pct(Math.round(((sale - saleCost) / sale) * 100))}</small>` : ""}</div>
       <div class="kpi"><span>${L("الأصناف", "Items")}</span><b>${k0(rows.length)}</b><small class="hint">${out} ${L("نافد", "out of stock")}</small></div>
       <div class="kpi"><span>${L("صُرف آخر 30 يوم", "Out in the last 30 days")}</span><b>${k0(rows.filter((x) => x.out30 > 0).length)} ${L("صنف", "items")}</b></div></div>
-    ${rows.length ? `<div class="card" style="padding-inline:0"><div class="scroll"><table class="mt stk"><thead><tr><th>${L("الصنف", "Item")}</th><th>${L("المتوفر", "On hand")}</th><th>${L("المصروف", "Used")}</th><th>${L("الشراء", "Cost")}</th><th>${L("البيع", "Sale")}</th><th>${L("الهامش", "Margin")}</th><th>${L("من المخزون", "Of stock")}</th></tr></thead>
-      <tbody>${rows.map((x) => { const m = margin(x), p = price(x); return `<tr data-st="${x.id}"><td><span class="sname">${sIcon(x.icon)}${esc(x.name)}</span></td><td class="num">${n2(x.onHand)} ${esc(x.unit)}</td><td class="num">${n2(x.outAll)}</td>
-        <td class="num">${x.unitCost != null ? n2(x.unitCost) : "—"}</td><td class="num">${p != null ? n2(Math.round(p * 100) / 100) : "—"}</td><td class="num">${m != null ? `${m}%` : "—"}</td><td class="num">${val && x.value ? `${Math.round((x.value / val) * 100)}%` : "—"}</td></tr>`; }).join("")}</tbody></table></div></div>` : `<div class="empty">${L("ما فيه أصناف", "No items")}</div>`}`;
+    ${rows.length ? `<div class="scroll tw"><table class="mt dt stk"><thead><tr><th>${L("الصنف", "Item")}</th><th class="n">${L("المتوفر", "On hand")}</th><th class="n">${L("المصروف", "Used")}</th><th class="n">${L("الشراء", "Cost")}</th><th class="n">${L("البيع", "Sale")}</th><th class="n">${L("الهامش", "Margin")}</th><th class="n">${L("من المخزون", "Of stock")}</th></tr></thead>
+      <tbody>${rows.map((x) => { const m = margin(x), p = price(x); return `<tr data-st="${x.id}"><td><span class="sname">${sIcon(x.icon)}${esc(x.name)}</span></td><td class="n"><bdi class="num">${n2(x.onHand)}</bdi> <small class="hint">${esc(x.unit)}</small></td><td class="n"><bdi class="num">${n2(x.outAll)}</bdi></td>
+        <td class="n"><bdi class="num">${x.unitCost != null ? n2(x.unitCost) : "—"}</bdi></td><td class="n"><bdi class="num">${p != null ? n2(Math.round(p * 100) / 100) : "—"}</bdi></td><td class="n"><bdi class="num">${m != null ? `${m}%` : "—"}</bdi></td><td class="n"><bdi class="num">${val && x.value ? `${Math.round((x.value / val) * 100)}%` : "—"}</bdi></td></tr>`; }).join("")}</tbody></table></div>` : `<div class="empty">${L("ما فيه أصناف", "No items")}</div>`}`;
   $("#sBody").onclick = (e) => { const b = e.target.closest("[data-st]"); if (b) stockView(S.stockRows.find((x) => x.id === b.dataset.st)); };
 }
 const prodName = (id) => { const p = (S.prodRows || []).find((x) => x.id === id); return p ? (EN ? p.en || p.ar : p.ar) : ""; };
@@ -959,12 +962,11 @@ async function viewExp() {
 }
 const expStatus = (x) => (x.status === "pending" ? `<span class="pill wait">${L("بانتظار اعتمادك", "Awaiting approval")}</span>` : x.status === "rejected" ? `<span class="pill bad">${L("مرفوض", "Rejected")}</span>` : "");
 const expTable = (rows, inCat) => tbl([
-  [L("التاريخ", "Date"), (x) => dayLabel(x.date)],
-  ...(inCat ? [] : [[L("البند", "Category"), (x) => esc(catName(x.categoryId))]]),
-  [L("البيان", "Details"), (x) => { const it = itemOf(x.itemId); return [it ? esc(it.name) + (x.qty ? ` × ${n2(x.qty)}` : "") : "", clip(x.note)].filter(Boolean).join(" · ") || "—"; }],
-  [L("القسم", "Department"), (x) => esc(secName(x.sectionId)) || "—"],
+  ...(inCat ? [[L("التاريخ", "Date"), (x) => dayLabel(x.date)]] : [[L("البند", "Category"), (x) => esc(catName(x.categoryId))]]),
+  [L("البيان", "Details"), (x) => { const it = itemOf(x.itemId); return [it ? esc(it.name) + (x.qty ? ` × ${n2(x.qty)}` : "") : "", clip(x.note)].filter(Boolean).join(" · ") || "—"; }, 0, "wr"],
+  [L("القسم", "Department"), (x) => esc(secName(x.sectionId)) || "—", 0, "hm"],
   [L("المبلغ", "Amount"), (x) => n2(x.amount), 1],
-  [L("الرقم", "No."), (x) => `<bdi class="num">${esc(x.ref || "#" + x.no)}</bdi>${x.photo ? " 📎" : ""}`],
+  [L("الرقم", "No."), (x) => `<bdi class="num">${esc(x.ref || "#" + x.no)}</bdi>${x.photo ? " 📎" : ""}`, 0, "hm"],
   [L("الحالة", "Status"), (x) => expStatus(x) || (x.paidFrom === "custody" ? `<span class="pill">${L("عهدة", "Custody")}</span>` : "")],
 ], rows, (x) => `data-exp="${x.id}"`);
 function expRow(x, inCat = false) {
@@ -1149,7 +1151,7 @@ async function viewCust() {
   if (!r.ok) { $("#cBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   S.balances = r.balances;
   $("#cBody").innerHTML = tbl([[L("التاريخ", "Date"), (x) => dayLabel(x.date)], [L("الفريق", "Team"), (x) => esc(teamName(x.teamId))], [L("الحركة", "Move"), (x) => (x.amount > 0 ? L("تسليم", "Given") : L("استرجاع", "Taken back"))],
-    [L("المبلغ", "Amount"), (x) => n2(Math.abs(x.amount)), 1], [L("ملاحظة", "Note"), (x) => clip(x.note) || "—"], ["", (x) => `<button class="btn quiet" style="padding:2px 8px;font-size:12px" data-cdel="${x.id}">${L("حذف", "Delete")}</button>`]],
+    [L("المبلغ", "Amount"), (x) => n2(Math.abs(x.amount)), 1], [L("ملاحظة", "Note"), (x) => clip(x.note) || "—", 0, "hm"], ["", (x) => `<button class="btn quiet" style="padding:2px 8px;font-size:12px" data-cdel="${x.id}">${L("حذف", "Delete")}</button>`]],
     r.rows, () => "", L("ما فيه حركات", "No movements yet"));
   $("#cBody").onclick = async (e) => {
     const b = e.target.closest("[data-cdel]"); if (!b) return;
@@ -1185,10 +1187,10 @@ const incTable = (rows, sub = false) => tbl([
   [L("التاريخ", "Date"), (x) => dayLabel(x.date)],
   ...(sub ? [[L("الفرعي", "Sub-source"), (x) => `<i class="sw" style="background:${catColor(x.categoryId || "-")}"></i> ${esc(x.categoryId ? catName(x.categoryId) : L("بدون بند", "No category"))}`]] : []),
   [L("العميل", "Customer"), (x) => esc(x.customer) || "—"],
-  [L("البيان", "Details"), (x) => clip(x.note) || "—"],
-  [L("المصدر", "Source"), (x) => `<span class="pill ${x.source === "manual" ? "off" : "sky"}">${SRC[x.source]?.() || x.source}</span>${x.status === "refunded" ? ` <span class="pill bad">${L("مسترجع", "Refunded")}</span>` : ""}`],
+  [L("البيان", "Details"), (x) => clip(x.note) || "—", 0, "wr"],
+  [L("المصدر", "Source"), (x) => `<span class="pill ${x.source === "manual" ? "off" : "sky"}">${SRC[x.source]?.() || x.source}</span>${x.status === "refunded" ? ` <span class="pill bad">${L("مسترجع", "Refunded")}</span>` : ""}`, 0, "hm"],
   [L("المبلغ", "Amount"), (x) => n2(x.amount), 1],
-  [L("الرقم", "No."), (x) => (x.ref ? `<bdi class="num">${esc(x.ref)}</bdi>` : "—")],
+  [L("الرقم", "No."), (x) => (x.ref ? `<bdi class="num">${esc(x.ref)}</bdi>` : "—"), 0, "hm"],
 ], rows, (x) => `data-inc="${x.id}"`);
 function incRow(x, inCat = false) {
   return `<button class="row" data-inc="${x.id}"><span class="who">${inCat ? dayLabel(x.date) : esc(x.categoryId ? catName(x.categoryId) : x.customer || L("دخل", "Income"))} <span class="pill ${x.source === "manual" ? "off" : "sky"}">${SRC[x.source]?.() || x.source}</span>${x.status === "refunded" ? ` <span class="pill bad">${L("مسترجع", "Refunded")}</span>` : ""}</span>
