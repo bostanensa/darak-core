@@ -443,12 +443,14 @@ function toast(t) {
   clearTimeout(toast.t);
   toast.t = setTimeout(() => (el.innerHTML = ""), 2600);
 }
-// a booking confirmation sent to this order in the last 10 minutes (on saving it, or by this button): ask before sending it again
+// a booking confirmation sent to this order in the last 10 minutes (on saving it, or by this button): within 5 minutes it is not sent again, after that ask first
 async function notifyAgainOk(id) {
   const c = await api("visits.comms", { id });
   const last = c.ok ? (c.msgs || []).filter((m) => m.k === "confirm" && m.status !== "failed").pop() : null;
   const min = last ? Math.floor((Date.now() - Date.parse(last.at)) / 60000) : 99;
   if (min >= 10) return true;
+  // inside 5 minutes the server refuses a second one anyway: say so instead of asking
+  if (min < 5) { toast(min < 1 ? L("تأكيد الموعد انرسل قبل أقل من دقيقة، وما يتكرر قبل 5 دقائق", "The confirmation went out less than a minute ago; it cannot repeat within 5 minutes") : L(`تأكيد الموعد انرسل قبل ${min} دقيقة، وما يتكرر قبل 5 دقائق`, `The confirmation went out ${min} min ago; it cannot repeat within 5 minutes`)); return false; }
   return confirm(min < 1 ? L("تأكيد الموعد انرسل للعميل قبل أقل من دقيقة. ترسله مرة ثانية؟", "The booking confirmation was sent to the customer less than a minute ago. Send it again?") : L(`تأكيد الموعد انرسل للعميل قبل ${min} دقيقة. ترسله مرة ثانية؟`, `The booking confirmation was sent to the customer ${min} min ago. Send it again?`));
 }
 // the sign-in screen: a Google account on the platform's list (settings.panel.emails); the session it gets lasts 30 days on this device
