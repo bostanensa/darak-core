@@ -104,6 +104,9 @@ button.row:hover{background:var(--mist)}
 .gbar i{display:block;height:100%}
 .chip .x{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0 2px;margin-inline-start:4px;opacity:.75}
 .sw{display:inline-block;width:9px;height:9px;border-radius:3px;margin-inline-end:6px;vertical-align:middle}
+.stk{display:flex;height:26px;border-radius:8px;overflow:hidden;margin:10px 0 8px;background:var(--off)}.stk i{display:block;height:100%}.lg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--muted)}.lg span{display:inline-flex;align-items:center;gap:6px}.lg i{width:10px;height:10px;border-radius:3px;display:inline-block}.lg b{color:var(--ink);font-weight:600}
+.bnd{display:grid;grid-template-columns:minmax(90px,auto) 1fr auto;gap:6px 10px;align-items:center;font-size:13px;margin-top:8px}.bnd .t{height:12px;border-radius:6px;background:var(--off);overflow:hidden}.bnd .t i{display:block;height:100%;border-radius:6px}.bnd .v{color:var(--muted);white-space:nowrap}.bnd .v b{color:var(--ink);font-weight:600}
+.mini{display:inline-flex;align-items:center;gap:6px}.mini i{display:inline-block;height:6px;border-radius:3px;background:var(--gold)}@media(max-width:600px){.mini i{display:none}}
 .avgc{margin-bottom:12px;border-color:var(--gold);display:block;width:100%;text-align:start;font:inherit;color:inherit;cursor:pointer}.avgc .mh{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .alltime{cursor:default}.mstats b.neg{color:var(--danger)}
 .mstats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;border-top:1px solid var(--line);padding-top:10px}
@@ -352,11 +355,42 @@ async function viewTop() {
   if (S.tab !== "top") return;
   if (!r.ok) { $("#tBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   if (!r.rows.length) { $("#tBody").innerHTML = `<div class="empty">${L("ما فيه مدفوعات مسجلة", "No payments on record")}</div>`; return; }
-  const total = r.rows.reduce((s, c) => s + c.spent, 0), orders = r.rows.reduce((s, c) => s + c.orders, 0);
-  $("#tBody").innerHTML = `<p class="hint">${r.rows.length} ${L("عميل", "customers")} · ${orders} ${L("طلب", "orders")} · ${sar(total)}</p>${tbl([
+  const rows = r.rows, n = rows.length;
+  const total = rows.reduce((s, c) => s + c.spent, 0), orders = rows.reduce((s, c) => s + c.orders, 0);
+  const pct = (v) => (total ? Math.round((v / total) * 1000) / 10 : 0);
+  const sorted = rows.map((c) => c.spent).sort((a, b) => a - b), med = n % 2 ? sorted[(n - 1) / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
+  const rep = rows.filter((c) => c.orders > 1).length;
+  const sumOf = (a) => a.reduce((s, c) => s + c.spent, 0);
+  // how concentrated the income is: the top 10, the next 20, everyone else
+  const grp = [[L("أعلى 10", "Top 10"), sumOf(rows.slice(0, 10)), "var(--gold)"], [L("من 11 إلى 30", "11 to 30"), sumOf(rows.slice(10, 30)), "var(--green-2)"], [L("الباقي", "The rest"), sumOf(rows.slice(30)), "var(--sky)"]].filter((g) => g[1] > 0);
+  // customers by how much they paid in total
+  const bands = [[0, 500, L("أقل من 500", "Under 500")], [500, 1000, "500 – 1,000"], [1000, 2500, "1,000 – 2,500"], [2500, 5000, "2,500 – 5,000"], [5000, Infinity, L("5,000 وأكثر", "5,000+")]]
+    .map(([a, b, t]) => { const g = rows.filter((c) => c.spent >= a && c.spent < b); return { t, n: g.length, v: sumOf(g) }; });
+  const maxN = Math.max(...bands.map((b) => b.n), 1);
+  // when each customer last paid
+  const ago = (d) => (d ? (Date.parse(S.today) - Date.parse(String(d).slice(0, 10))) / 864e5 : Infinity);
+  const rec = [[L("آخر 30 يوم", "Last 30 days"), (x) => x <= 30, "var(--green-2)"], [L("31 – 90 يوم", "31 – 90 days"), (x) => x > 30 && x <= 90, "var(--gold)"], [L("أكثر من 90 يوم", "Over 90 days"), (x) => x > 90, "var(--muted)"]]
+    .map(([t, f, c]) => ({ t, c, n: rows.filter((r0) => f(ago(r0.last))).length }));
+  const top = rows[0] ? rows[0].spent : 1;
+  const hb = (t, w, c, v) => `<div>${t}</div><div class="t"><i style="width:${Math.max(w, 1)}%;background:${c}"></i></div><div class="v">${v}</div>`;
+  $("#tBody").innerHTML = `<div class="card avgc" style="cursor:default"><div class="mstats" style="border:0;padding-top:0"><div><b>${k0(Math.round(total / n))}</b><span>${L("متوسط العميل", "Per customer")}</span></div><div><b>${orders ? k0(Math.round(total / orders)) : "—"}</b><span>${L("متوسط الطلب", "Per order")}</span></div><div><b>${(Math.round((orders / n) * 10) / 10).toLocaleString("en-US")}</b><span>${L("طلبات لكل عميل", "Orders per customer")}</span></div></div>
+      <div class="mstats"><div><b>${k0(Math.round(med))}</b><span>${L("الوسيط", "Median")}</span></div><div><b>${Math.round((rep / n) * 100)}%</b><span>${L("طلبوا أكثر من مرة", "Ordered again")}</span></div><div><b>${pct(sumOf(rows.slice(0, 10)))}%</b><span>${L("حصة أعلى 10", "Top 10 share")}</span></div></div>
+      <p class="hint" style="text-align:center;margin:10px 0 0"><bdi class="num">${Math.round(total).toLocaleString("en-US")}</bdi> ÷ <bdi class="num">${n}</bdi> ${L("عميل", "customers")} · <bdi class="num">${orders}</bdi> ${L("طلب", "orders")}</p></div>
+    <div class="two-col eq">
+      <div class="card"><h3>${L("مين يجيب الدخل", "Where the income comes from")}</h3>
+        <div class="stk">${grp.map((g) => `<i style="width:${pct(g[1])}%;background:${g[2]}" title="${esc(g[0])}"></i>`).join("")}</div>
+        <div class="lg">${grp.map((g) => `<span><i style="background:${g[2]}"></i>${g[0]} <b>${pct(g[1])}%</b></span>`).join("")}</div>
+        <h3 style="margin-top:16px">${L("آخر دفع", "Last paid")}</h3>
+        <div class="stk">${rec.map((x) => `<i style="width:${(x.n / n) * 100}%;background:${x.c}"></i>`).join("")}</div>
+        <div class="lg">${rec.map((x) => `<span><i style="background:${x.c}"></i>${x.t} <b>${x.n}</b></span>`).join("")}</div></div>
+      <div class="card"><h3>${L("شرائح العملاء حسب المدفوع", "Customers by total paid")}</h3>
+        <div class="bnd">${bands.map((b) => hb(`<bdi class="num">${b.t}</bdi>`, (b.n / maxN) * 100, "var(--green-2)", `<b>${b.n}</b> · ${pct(b.v)}%`)).join("")}</div></div>
+    </div>
+    <h3 style="margin:16px 0 8px">${L("العملاء", "Customers")}</h3>${tbl([
     ["#", (c, i) => i + 1, 1], [L("العميل", "Customer"), (c) => esc(c.name), 0, "wr"], [L("الرمز", "Code"), (c) => `<bdi class="num">${esc(c.code || "—")}</bdi>`, 0, "hm"],
-    [L("الطلبات", "Orders"), (c) => n2(c.orders), 1], [L("المدفوع", "Paid"), (c) => n2(c.spent), 1], [L("آخر دفع", "Last paid"), (c) => (c.last ? `<bdi class="num">${esc(c.last)}</bdi>` : "—"), 0, "hm"],
-    [L("من الدخل", "Share"), (c) => (total ? `${Math.round((c.spent / total) * 1000) / 10}%` : "—"), 1]], r.rows)}`;
+    [L("الطلبات", "Orders"), (c) => n2(c.orders), 1], [L("المدفوع", "Paid"), (c) => n2(Math.round(c.spent)), 1], [L("متوسط الطلب", "Per order"), (c) => (c.orders ? n2(Math.round(c.spent / c.orders)) : "—"), 1, "hm"],
+    [L("آخر دفع", "Last paid"), (c) => (c.last ? `<bdi class="num">${esc(c.last)}</bdi>` : "—"), 0, "hm"],
+    [L("من الدخل", "Share"), (c) => `<span class="mini"><i style="width:${Math.max(3, Math.round((c.spent / top) * 48))}px"></i>${pct(c.spent)}%</span>`, 1]], rows)}`;
 }
 // ---------- products: the selling price (from the platform), Darak's cost and the difference ----------
 async function viewProd() {
@@ -890,7 +924,7 @@ async function viewMonth(mo) {
     ${sum.assets && (sum.assets.buy || sum.assets.dep) ? `<div class="kpi"><span>${L("الأصول", "Assets")}</span><b>${sar(sum.assets.dep)}</b><small class="hint">${L("إهلاك الشهر", "This month's depreciation")}${sum.assets.buy ? ` · ${L("شراء", "Bought")} ${sar(sum.assets.buy)}` : ""}</small></div>` : ""}
     ${sum.pending ? `<div class="kpi wait"><span>${L("بانتظار اعتمادك", "Awaiting your approval")}</span><b>${sar(sum.pending)}</b></div>` : ""}</div>`;
   const hrows = (obj, nameOf, color) => { const rows = Object.entries(obj).sort((a, b) => b[1] - a[1]); const max = rows[0]?.[1] || 1;
-    return rows.length ? rows.map(([k, v]) => `<div class="hrow"><div class="nm">${esc(nameOf(k))}</div><div class="hb"><i style="width:${Math.max(2, (v / max) * 100)}%;background:${color(k)}"></i></div><div class="val">${sar(v)}</div></div>`).join("") : `<p class="hint">${L("لا شيء", "Nothing")}</p>`; };
+    return rows.length ? rows.map(([k, v]) => `<div class="hrow"><div class="nm">${esc(nameOf(k))}</div><div class="bnd"><i style="width:${Math.max(2, (v / max) * 100)}%;background:${color(k)}"></i></div><div class="val">${sar(v)}</div></div>`).join("") : `<p class="hint">${L("لا شيء", "Nothing")}</p>`; };
   const byExp = `<div class="card"><h3>${L("المصروفات حسب البند", "Expenses by category")}</h3>${hrows(sum.byCat, catName, catColor)}</div>`;
   const byInc = `<div class="card"><h3>${L("الدخل حسب التصنيف", "Income by category")}</h3>${hrows(incCat, (k) => (k === "-" ? L("بدون تصنيف", "Uncategorised") : catName(k)), () => "var(--gold)")}</div>`;
   // days of the month: income and expenses side by side
