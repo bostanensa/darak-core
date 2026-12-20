@@ -300,8 +300,8 @@ const skel = (n = 3) => Array.from({ length: n }, () => `<div class="skel"></div
 let pendingCount = 0;
 function shell() {
   // four main tabs; the ones holding several views show them as a row of chips under the bar, settings sits with the tools
-  const NAV = [["months", L("الشهور", "Months"), ["months"]], ["moves", L("الحركات", "Entries"), ["inc", "exp", "cust"]], ["insight", L("التحليل", "Insights"), ["top", "prod"]], ["res", L("الموارد", "Resources"), ["assets", "stock", "hr"]]];
-  const SUBN = { inc: L("الدخل", "Income"), exp: L("المصروفات", "Expenses"), cust: L("العهد", "Custody"), top: L("العملاء", "Customers"), prod: L("المنتجات", "Products"), assets: L("الأصول", "Assets"), stock: L("المخزون", "Stock"), hr: L("الموظفين", "Staff") };
+  const NAV = [["months", L("الشهور", "Months"), ["months"]], ["moves", L("الحركات", "Entries"), ["inc", "exp", "cust"]], ["insight", L("التحليل", "Insights"), ["top", "prod"]], ["res", L("الموارد", "Resources"), ["assets", "rent", "stock", "hr"]]];
+  const SUBN = { inc: L("الدخل", "Income"), exp: L("المصروفات", "Expenses"), cust: L("العهد", "Custody"), top: L("العملاء", "Customers"), prod: L("المنتجات", "Products"), assets: L("الأصول", "Assets"), rent: L("الإيجارات", "Rented places"), stock: L("المخزون", "Stock"), hr: L("الموظفين", "Staff") };
   const cur = NAV.find((n) => n[2].includes(S.tab));
   const dot = (k) => (k === "exp" && pendingCount ? `<span class="dot num">${pendingCount}</span>` : "");
   $("#app").innerHTML = `<header class="top"><div class="brand"><b>${L("دارك", "Darak")}</b><span>${L("المالية", "Finance")}</span>
@@ -326,7 +326,7 @@ function shell() {
 }
 function draw() {
   try { localStorage.setItem("darak_fin_view", JSON.stringify({ tab: S.tab, month: S.month, expMo: S.expMo, incMo: S.incMo, f: expFilter })); } catch { /* not kept */ }
-  return ({ months: () => (S.month === "garden" ? viewGarden() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, top: viewTop, prod: viewProd, stock: viewStock, assets: viewAssets, hr: viewHr, set: viewSet })[S.tab]();
+  return ({ months: () => (S.month === "garden" ? viewGarden() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, top: viewTop, prod: viewProd, stock: viewStock, assets: viewAssets, rent: viewRent, hr: viewHr, set: viewSet })[S.tab]();
 }
 // ---------- customers: who has paid the most (Salla up to 18/12/2026, then every paid order on the platform) ----------
 async function viewTop() {
@@ -480,6 +480,57 @@ function assetForm(x = null) {
   };
 }
 // ---------- human resources ----------
+// ---------- rented places: a monthly rent, recorded as a pending expense on each month's last day ----------
+const LKIND = { room: ["غرفة عمال", "Workers' room"], warehouse: ["مستودع", "Warehouse"], office: ["مكتب", "Office"], other: ["أخرى", "Other"] };
+async function viewRent() {
+  const m = $("#main");
+  m.innerHTML = `<div class="bar"><h2>${L("الإيجارات", "Rented places")}</h2><button class="btn ghost" id="addLs">+ ${L("مكان", "Place")}</button></div><div id="lBody">${skel(3)}</div>`;
+  const r = await api("lease.list");
+  if (S.tab !== "rent") return;
+  if (!r.ok) { $("#lBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  S.leases = r.rows;
+  $("#addLs").onclick = () => leaseForm();
+  const on = r.rows.filter((x) => x.active);
+  $("#lBody").innerHTML = `<div class="kpis"><div class="kpi"><span>${L("أماكن مستأجرة", "Places rented")}</span><b>${k0(on.length)}</b></div><div class="kpi"><span>${L("الإيجار بالشهر", "Rent a month")}</span><b>${sar(on.reduce((t, x) => t + x.rent, 0))}</b></div></div>
+    <div class="list">${r.rows.map((x) => `<button class="row" data-ls="${x.id}"><span class="who">${esc(x.name)} <span class="pill">${esc(L(...LKIND[x.kind]))}</span>${x.active ? "" : ` <span class="pill wait">${L("منتهي", "Ended")}</span>`}</span>
+      <span class="amt">${sar(x.rent)}<small class="hint">${L("بالشهر", "a month")}</small></span>
+      <span class="sub">${x.sectionId ? esc(secName(x.sectionId)) : L("عام", "General")}${x.startOn ? ` · ${L("من", "from")} ${dayLabel(x.startOn)}` : ""} · ${L("المدفوع", "Paid")} ${sar(x.paid)}</span></button>`).join("") || `<div class="empty">${L("ما فيه أماكن مستأجرة", "No rented places yet")}</div>`}</div>`;
+  $("#lBody").onclick = (e) => { const b = e.target.closest("[data-ls]"); if (b) leaseForm(S.leases.find((x) => x.id === b.dataset.ls)); };
+}
+function leaseForm(x = null) {
+  const d = $("#dlg");
+  d.innerHTML = `<form class="dlg" id="lf"><h3>${x ? esc(x.name) : L("مكان مستأجر", "Rented place")}</h3>
+    <label class="f"><span>${L("الاسم", "Name")}</span><input id="nm" maxlength="120" required value="${esc(x?.name || "")}"></label>
+    <div class="two"><label class="f"><span>${L("النوع", "Kind")}</span><select id="kd">${Object.entries(LKIND).map(([k, v]) => `<option value="${k}" ${(x?.kind || "room") === k ? "selected" : ""}>${esc(L(...v))}</option>`).join("")}</select></label>
+      <label class="f"><span>${L("الإيجار الشهري", "Monthly rent")}</span><input class="num" id="rt" inputmode="decimal" required value="${x?.rent ?? ""}"></label></div>
+    <div class="two"><label class="f"><span>${L("القسم", "Department")}</span><select id="sec"><option value="">${L("عام", "General")}</option>${S.sections.filter((s) => s.active || s.id === x?.sectionId).map((s) => `<option value="${s.id}" ${(x ? x.sectionId : "garden") === s.id ? "selected" : ""}>${esc(secName(s.id))}</option>`).join("")}</select></label>
+      <label class="f"><span>${L("من تاريخ", "From")}</span><input type="date" id="so" value="${x?.startOn || S.today}"></label></div>
+    <div class="two"><label class="f"><span>${L("الحالة", "Status")}</span><select id="ac"><option value="1">${L("مستأجر", "Rented")}</option><option value="0" ${x && !x.active ? "selected" : ""}>${L("منتهي", "Ended")}</option></select></label>
+      <label class="f" id="eoBox"><span>${L("انتهى في", "Ended on")}</span><input type="date" id="eo" value="${x?.endOn || S.today}"></label></div>
+    <label class="f"><span>${L("ملاحظة", "Note")}</span><input id="nt" maxlength="600" value="${esc(x?.note || "")}"></label>
+    ${x?.pays?.length ? `<details class="card" style="margin:0 0 12px"><summary><b>${L("الإيجارات المسجلة", "Rent recorded")}</b> · ${sar(x.paid)}</summary><div class="list" style="margin-top:8px">${x.pays.map((y) => `<div class="row"><span class="who">${dayLabel(y.date)}</span><span class="amt">${sar(y.amount)}</span><span class="sub">${esc(y.ref)}${y.status === "pending" ? ` · ${L("بانتظار اعتمادك", "Awaiting approval")}` : ""}</span></div>`).join("")}</div></details>` : ""}
+    <p class="err" id="er"></p>
+    <div class="acts"><button class="btn" id="sv">${L("حفظ", "Save")}</button><button type="button" class="btn quiet grow" id="cx">${L("إلغاء", "Cancel")}</button>${x ? `<button type="button" class="btn danger" id="dl">${L("حذف", "Delete")}</button>` : ""}</div></form>`;
+  d.showModal();
+  const eo = () => ($("#eoBox").hidden = $("#ac").value === "1");
+  eo(); $("#ac").onchange = eo;
+  $("#cx").onclick = () => d.close();
+  const done = (msg) => { d.close(); toast(msg); S.monthsCache = null; if (S.tab === "rent") viewRent(); };
+  if ($("#dl")) $("#dl").onclick = async () => {
+    if (!confirm(L("تحذف هذا المكان؟ الإيجارات المسجلة تبقى في المصروفات", "Delete this place? Recorded rent stays in expenses"))) return;
+    const q = await api("lease.delete", { id: x.id });
+    if (!q.ok) return toast(q.error);
+    done(L("انحذف", "Deleted"));
+  };
+  $("#lf").onsubmit = async (e) => {
+    e.preventDefault();
+    $("#sv").disabled = true;
+    const q = await api("lease.save", { id: x?.id, name: $("#nm").value, kind: $("#kd").value, rent: digits($("#rt").value), sectionId: $("#sec").value, startOn: $("#so").value, active: $("#ac").value === "1", endOn: $("#eo").value, note: $("#nt").value });
+    $("#sv").disabled = false;
+    if (!q.ok) { $("#er").textContent = q.error; return; }
+    done(L("انحفظ", "Saved"));
+  };
+}
 async function viewHr() {
   const m = $("#main");
   m.innerHTML = `<div class="bar"><h2>${L("الموظفين", "Staff")}</h2><button class="btn ghost" id="addHr">+ ${L("موظف", "Person")}</button></div><div id="hBody">${skel(4)}</div>`;
@@ -490,7 +541,7 @@ async function viewHr() {
   $("#addHr").onclick = () => hrForm();
   const on = r.rows.filter((x) => x.active);
   const where = (x) => x.teams.length ? `<span class="pill">${x.teams.map((t) => esc(t.name) + (t.leader ? ` · ${L("قائد", "lead")}` : "")).join("، ")}</span>` : x.workerId ? `<span class="pill wait">${L("مو في فريق", "In no team")}</span>` : `<span class="pill wait">${L("مو في العمليات", "Not in operations")}</span>`;
-  const free = r.workers.filter((w) => w.active && !w.linked);
+  const free = r.workers.filter((w) => w.working && !w.linked);
   $("#hBody").innerHTML = `<div class="kpis"><div class="kpi"><span>${L("على رأس العمل", "Working")}</span><b>${k0(on.length)}</b></div><div class="kpi"><span>${L("الرواتب بالشهر", "Salaries a month")}</span><b>${sar(on.reduce((t, x) => t + x.salary, 0))}</b></div></div>
     <div class="list">${r.rows.map((x) => `<button class="row" data-hr="${x.id}"><span class="who">${esc(x.name)} ${x.active ? where(x) : `<span class="pill">${L("منتهي", "Left")}</span>`}</span>
       <span class="amt">${sar(x.salary)}<small class="hint">${x.cashPart ? `${L("كاش", "Cash")} ${n2(x.cashPart)}` : "&nbsp;"}</small></span>
@@ -501,29 +552,24 @@ async function viewHr() {
     const w = e.target.closest("[data-hrw]"); if (w) return hrForm(null, w.dataset.hrw);
   };
 }
+// who the person is (name, position, company, dates, team) is read from operations and edited there; here only the pay
 function hrForm(x = null, workerId = "") {
   const d = $("#dlg");
   const wid = x?.workerId || workerId;
-  const ws = S.hrWorkers.filter((w) => w.id === wid || (w.active && !w.linked));
+  const ws = S.hrWorkers.filter((w) => w.id === wid || (w.working && !w.linked));
+  const info = (w) => !w ? "" : `<div class="card" style="margin:0 0 12px"><b>${esc(w.name)}</b><div class="hint">${[w.title, w.company, w.startOn ? `${L("من", "from")} ${dayLabel(w.startOn)}` : "", w.teams.map((t) => t.name + (t.leader ? ` · ${L("قائد", "lead")}` : "")).join("، ")].filter(Boolean).map(esc).join(" · ")}</div>${w.working ? "" : `<span class="pill">${L("منتهي", "Left")}</span>`}</div>`;
   d.innerHTML = `<form class="dlg" id="hf"><h3>${x ? esc(x.name) : L("موظف جديد", "New person")}</h3>
-    <label class="f"><span>${L("من العمليات", "From operations")}</span><select id="wk"><option value="">${L("بدون (مثل الحارس)", "None (e.g. the guard)")}</option>${ws.map((w) => `<option value="${w.id}" ${w.id === wid ? "selected" : ""}>${esc(w.name)}${w.phone ? ` · ${esc(w.phone)}` : ""}</option>`).join("")}</select></label>
-    <label class="f"><span>${L("الاسم", "Name")}</span><input id="nm" maxlength="120" value="${esc(x?.name || "")}"></label>
-    <div class="two"><label class="f"><span>${L("المسمى", "Position")}</span><input id="tt" maxlength="80" value="${esc(x?.title || "")}"></label>
-      <label class="f"><span>${L("القسم", "Department")}</span><select id="sec"><option value="">${L("عام", "General")}</option>${S.sections.filter((s) => s.active || s.id === x?.sectionId).map((s) => `<option value="${s.id}" ${(x ? x.sectionId : "garden") === s.id ? "selected" : ""}>${esc(secName(s.id))}</option>`).join("")}</select></label></div>
+    ${x ? "" : `<label class="f"><span>${L("الموظف", "Person")}</span><select id="wk" required><option value="">—</option>${ws.map((w) => `<option value="${w.id}" ${w.id === wid ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></label>`}
+    <div id="wInfo">${info(S.hrWorkers.find((w) => w.id === wid))}</div>
+    <label class="f"><span>${L("القسم", "Department")}</span><select id="sec"><option value="">${L("عام", "General")}</option>${S.sections.filter((s) => s.active || s.id === x?.sectionId).map((s) => `<option value="${s.id}" ${(x ? x.sectionId : S.hrWorkers.find((w) => w.id === wid)?.sectionId) === s.id ? "selected" : ""}>${esc(secName(s.id))}</option>`).join("")}</select></label>
     <div class="two"><label class="f"><span>${L("الراتب الشهري", "Monthly salary")}</span><input class="num" id="sl" inputmode="decimal" value="${x?.salary ?? ""}"></label>
       <label class="f"><span>${L("منه كاش", "Of it in cash")}</span><input class="num" id="cp" inputmode="decimal" value="${x?.cashPart || ""}"></label></div>
-    <div class="two"><label class="f"><span>${L("تاريخ البداية", "Started on")}</span><input type="date" id="so" max="${S.today}" value="${x?.startOn || ""}"></label>
-      <label class="f"><span>${L("الحالة", "Status")}</span><select id="ac"><option value="1">${L("على رأس العمل", "Working")}</option><option value="0" ${x && !x.active ? "selected" : ""}>${L("منتهي", "Left")}</option></select></label></div>
-    <label class="f" id="eoBox"><span>${L("تاريخ النهاية", "Left on")}</span><input type="date" id="eo" max="${S.today}" value="${x?.endOn || S.today}"></label>
     <label class="f"><span>${L("ملاحظة", "Note")}</span><input id="nt" maxlength="600" value="${esc(x?.note || "")}"></label>
-    ${x?.pays?.length ? `<details class="card" style="margin:0 0 12px"><summary><b>${L("الرواتب المسجلة", "Salaries recorded")}</b> · ${sar(x.paid)}</summary><div class="list" style="margin-top:8px">${x.pays.map((y) => `<div class="row"><span class="who">${dayLabel(y.date)}</span><span class="amt">${sar(y.amount)}</span><span class="sub"><bdi class="num">${esc(y.ref)}</bdi>${y.status === "pending" ? ` · ${L("بانتظار اعتمادك", "Awaiting approval")}` : ""}</span></div>`).join("")}</div></details>` : ""}
+    ${x?.pays?.length ? `<details class="card" style="margin:0 0 12px"><summary><b>${L("الرواتب المسجلة", "Salaries recorded")}</b> · ${sar(x.paid)}</summary><div class="list" style="margin-top:8px">${x.pays.map((y) => `<div class="row"><span class="who">${dayLabel(y.date)}</span><span class="amt">${sar(y.amount)}</span><span class="sub">${esc(y.ref)}${y.status === "pending" ? ` · ${L("بانتظار اعتمادك", "Awaiting approval")}` : ""}</span></div>`).join("")}</div></details>` : ""}
     <p class="err" id="er"></p>
     <div class="acts"><button class="btn" id="sv">${L("حفظ", "Save")}</button><button type="button" class="btn quiet grow" id="cx">${L("إلغاء", "Cancel")}</button>${x ? `<button type="button" class="btn danger" id="dl">${L("حذف", "Delete")}</button>` : ""}</div></form>`;
   d.showModal();
-  const eo = () => ($("#eoBox").hidden = $("#ac").value === "1");
-  eo(); $("#ac").onchange = eo;
-  $("#wk").onchange = () => { const w = S.hrWorkers.find((y) => y.id === $("#wk").value); if (w && !$("#nm").value) $("#nm").value = w.name; };
-  if (!x && wid) $("#wk").onchange();
+  if ($("#wk")) $("#wk").onchange = () => { const w = S.hrWorkers.find((y) => y.id === $("#wk").value); $("#wInfo").innerHTML = info(w); if (w) $("#sec").value = w.sectionId || ""; };
   $("#cx").onclick = () => d.close();
   const done = async (msg) => { d.close(); toast(msg); S.monthsCache = null; await refreshBoot(); if (S.tab === "hr") viewHr(); };
   if ($("#dl")) $("#dl").onclick = async () => {
@@ -534,8 +580,7 @@ function hrForm(x = null, workerId = "") {
   };
   $("#hf").onsubmit = async (e) => {
     e.preventDefault();
-    const body = { id: x?.id, workerId: $("#wk").value, name: $("#nm").value, title: $("#tt").value, sectionId: $("#sec").value, salary: digits($("#sl").value), cashPart: digits($("#cp").value),
-      startOn: $("#so").value, active: $("#ac").value === "1", endOn: $("#eo").value, note: $("#nt").value };
+    const body = { id: x?.id, workerId: x ? x.workerId : $("#wk").value, sectionId: $("#sec").value, salary: digits($("#sl").value), cashPart: digits($("#cp").value), note: $("#nt").value };
     $("#sv").disabled = true;
     const q = await api("hr.save", body);
     $("#sv").disabled = false;
