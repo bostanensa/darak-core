@@ -549,13 +549,13 @@ function lockPage(on) { document.documentElement.classList.toggle("locked", on);
 $("#dlg").addEventListener("close", () => lockPage(false));
 // a field hidden by the keyboard is brought into view inside the window (the page itself never moves)
 $("#dlg").addEventListener("focusin", (e) => { if (e.target.matches("input,select,textarea")) setTimeout(() => e.target.scrollIntoView({ block: "nearest" }), 250); });
-// the system pulse (a light request every 5 minutes, see settings.pulse): when it last answered
+// the system pulse (a light request every 15 seconds, see settings.pulse): when it last answered
 function pulseText() {
   const p = S.live ? S.settings?.pulse : null, at = p?.ok_at ? new Date(p.ok_at) : null;
   if (!at || isNaN(at)) return "";
-  const late = (p.fails || 0) >= 2 || Date.now() - at.getTime() > 20 * 60000;
+  const late = (p.fails || 0) >= 4 || Date.now() - at.getTime() > 20 * 60000;
   const t = at.toLocaleTimeString(L("ar-SA-u-nu-latn", "en-GB"), { timeZone: "Asia/Riyadh", hour: "numeric", minute: "2-digit", hour12: true });
-  return `<em class="${late ? "late" : ""}" title="${L(`نبضة النظام كل 5 دقائق`, `System heartbeat every 5 minutes`)}">${late ? L("آخر نبضة", "Last heartbeat") : L("النظام حي ·", "System live ·")} ${esc(t)}</em>`;
+  return `<em class="${late ? "late" : ""}" title="${L(`نبضة النظام كل 15 ثانية`, `System heartbeat every 15 seconds`)}">${late ? L("آخر نبضة", "Last heartbeat") : L("النظام حي ·", "System live ·")} ${esc(t)}</em>`;
 }
 function pulseDraw() { const i = $(".brand i"); if (i) i.innerHTML = L("منصة العمليات", "Operations platform") + pulseText(); }
 
@@ -600,7 +600,7 @@ async function boot() {
   if (kept) { Object.assign(S, kept); shell(); render(); }
   const [r] = await req;
   if (!r.ok) return kept || r.error === errEn("انتهت الجلسة") ? null : ($("#app").innerHTML = `<div class="gate"><b>${L(`دارك`, `Darak`)}</b><p>${esc(r.error)}</p><button class="btn" onclick="location.reload()">${L(`إعادة المحاولة`, `Try again`)}</button></div>`);
-  // the pulse time changes every few minutes and is not a reason to redraw a screen
+  // the pulse time changes every few seconds and is not a reason to redraw a screen
   const steady = (b) => JSON.stringify({ ...b, settings: { ...b.settings, pulse: null } });
   const changed = !kept || steady(kept) !== steady(bootOf(r));
   useBoot(r);
