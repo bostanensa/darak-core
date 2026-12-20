@@ -34,6 +34,9 @@ function time12(t) {
   const [h, m] = t.split(":").map(Number);
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? L("ص", "am") : L("م", "pm")}`;
 }
+// the Excel tool is fetched only when the template or an import needs it (it is large)
+let xlsxP = null;
+const xlsx = () => window.XLSX ? Promise.resolve(true) : (xlsxP ??= new Promise((ok) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"; sc.onload = () => ok(true); sc.onerror = () => { xlsxP = null; ok(false); }; document.head.appendChild(sc); }));
 const toast = (t) => (window.toast ? window.toast(t) : alert(t));
 // the operations api (and its reminder panel for the chat), with the session this browser holds
 async function api(op, args = {}) {
@@ -390,8 +393,8 @@ function prodForm(c) {
   f.pid.onchange = sync; f.qty.oninput = sync; sync();
 }
 const HEAD = { name: ["الاسم", "اسم العميل", "name"], phone: ["الجوال", "رقم الجوال", "الرقم", "phone", "mobile"], plan: ["نوع الاشتراك", "الاشتراك", "الباقة", "plan"], starts_on: ["تاريخ البداية", "تاريخ الاشتراك", "البداية", "start", "start date"], ends_on: ["تاريخ النهاية", "النهاية", "end", "end date"], visits_total: ["عدد الزيارات", "الإجمالي", "total", "total visits"], visits_used: ["الزيارات المستخدمة", "المستخدم", "used", "visits used"], order_no: ["رقم الطلب", "order", "order number"], last_visit_on: ["آخر زيارة", "تاريخ آخر زيارة", "اخر زيارة", "last visit"] };
-function template() {
-  if (!window.XLSX) return toast(L("جاري تحميل أداة Excel، حاول بعد لحظة", "The Excel tool is still loading. Please try again in a moment."));
+async function template() {
+  if (!(await xlsx())) return toast(L("تعذر تحميل أداة Excel، حاول مرة ثانية", "The Excel tool did not load. Please try again."));
   const ws = XLSX.utils.aoa_to_sheet(L([["الاسم", "الجوال", "نوع الاشتراك", "تاريخ البداية", "تاريخ النهاية", "عدد الزيارات", "الزيارات المستخدمة", "رقم الطلب", "آخر زيارة"], ["مثال: محمد", "0500000000", "حديقة", "2026-09-01", "2027-09-01", 12, 3, "", "2026-11-20"]],
     [["Name", "Mobile", "Plan", "Start date", "End date", "Total visits", "Visits used", "Order number", "Last visit"], ["Example: Mohammed", "0500000000", "Garden", "2026-09-01", "2027-09-01", 12, 3, "", "2026-11-20"]]));
   const wb = XLSX.utils.book_new();
@@ -411,7 +414,7 @@ function isoDate(v) {
 const planOf = (v) => (/آفات|افات|مكافحة|pest/i.test(String(v)) ? "pest" : /حديق|بستن|عناية|garden/i.test(String(v)) ? "garden" : "");
 async function importFile(file) {
   if (!file) return;
-  if (!window.XLSX) return toast(L("جاري تحميل أداة Excel، حاول بعد لحظة", "The Excel tool is still loading. Please try again in a moment."));
+  if (!(await xlsx())) return toast(L("تعذر تحميل أداة Excel، حاول مرة ثانية", "The Excel tool did not load. Please try again."));
   const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true });
   const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" });
   const pick = (row, key) => { for (const [h, v] of Object.entries(row)) if (HEAD[key].some((n) => String(h).trim().toLowerCase() === n.toLowerCase())) return v; return ""; };
