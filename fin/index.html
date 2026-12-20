@@ -342,7 +342,7 @@ function shell() {
 }
 function draw() {
   try { localStorage.setItem("darak_fin_view", JSON.stringify({ tab: S.tab, month: S.month, expMo: S.expMo, incMo: S.incMo, f: expFilter })); } catch { /* not kept */ }
-  return ({ months: () => (S.month === "garden" ? viewGarden() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, top: viewTop, prod: viewProd, stock: viewStock, assets: viewAssets, rent: viewRent, hr: viewHr, set: viewSet })[S.tab]();
+  return ({ months: () => (S.month === "garden" ? viewGarden() : S.month === "peace" ? viewPeace() : S.month ? viewMonth(S.month) : viewMonths()), exp: viewExp, cust: viewCust, inc: viewInc, top: viewTop, prod: viewProd, stock: viewStock, assets: viewAssets, rent: viewRent, hr: viewHr, set: viewSet })[S.tab]();
 }
 // ---------- customers: who has paid the most (Salla up to 18/12/2026, then every paid order on the platform) ----------
 async function viewTop() {
@@ -764,7 +764,7 @@ async function viewMonths() {
   S.month = "";
   const m = $("#main");
   m.innerHTML = `<div class="bar"><h2>${L("الشهور", "Months")}</h2></div><div id="mBody">${skel(3)}</div>`;
-  m.onclick = (e) => { if (e.target.closest("[data-gavg]")) return viewGarden(); if (e.target.closest("[data-peace]")) return peaceView(); const c = e.target.closest("[data-month]"); if (c) viewMonth(c.dataset.month); };
+  m.onclick = (e) => { if (e.target.closest("[data-gavg]")) return viewGarden(); if (e.target.closest("[data-peace]")) return viewPeace(); const c = e.target.closest("[data-month]"); if (c) viewMonth(c.dataset.month); };
   const r = S.monthsCache || (await api("months"));
   if (S.tab !== "months" || S.month) return;
   if (!r.ok) { $("#mBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
@@ -805,18 +805,40 @@ async function viewMonths() {
   }).join("")}</div>` : `<div class="list"><div class="empty">${L("لا توجد سجلات", "No records")}</div></div>`)
   + (bal.length ? `<div class="card" style="margin-top:14px"><h3>${L("العهد الحالية", "Custody now")}</h3>${bal.map((b) => `<div class="hrow"><div class="nm">${esc(teamName(b.teamId))}</div><div></div><div class="val">${sar(b.left)}</div></div>`).join("")}</div>` : "");
 }
-function peaceView() {
-  const pk = S.peace; if (!pk) return;
-  const d = $("#dlg");
-  d.innerHTML = `<div class="dlg"><h3>${L("باقة راحة البال", "Peace of Mind package")}</h3>
-    <p class="hint">${pk.members.map((a) => `<bdi class="num">${esc(a)}</bdi>`).join(" · ")}</p>
-    <div class="kpis"><div class="kpi"><span>${L("المدفوع", "Paid")}</span><b>${sar(pk.paid)}</b></div><div class="kpi"><span>${L("المصروف", "Spent")}</span><b>${sar(pk.spent)}</b></div><div class="kpi ${pk.paid - pk.spent < 0 ? "neg" : "pos"}"><span>${L("المتبقي", "Left")}</span><b>${sar(pk.paid - pk.spent)}</b></div></div>
-    <h3 style="margin-top:6px">${L("الطلبات", "Orders")}</h3>
-    <div class="list">${pk.visits.map((v) => `<div class="row"><span class="who">${v.no ? `#<bdi class="num">${v.no}</bdi> · ` : ""}${esc(v.service)}</span><span class="amt">${v.known ? sar(v.cost) : `<span class="pill wait">${L("بدون تكلفة", "No cost")}</span>`}</span><span class="sub">${dayLabel(v.date)} · <bdi class="num">${esc(v.address)}</bdi> · ${esc(groupName(v.grp))}</span></div>`).join("") || `<div class="empty">—</div>`}</div>
-    <details class="card" style="margin-top:12px"><summary><b>${L("الدفعات", "Payments")}</b></summary><div class="list" style="margin-top:8px">${(pk.payments || []).map((p) => `<div class="row"><span class="who">${esc(p.note || "")}</span><span class="amt">${sar(p.amount)}</span><span class="sub">${dayLabel(p.date)}</span></div>`).join("")}</div></details>
-    <div class="acts"><button class="btn quiet grow" id="cl">${L("إغلاق", "Close")}</button></div></div>`;
-  d.showModal();
-  $("#cl").onclick = () => d.close();
+// the Peace of Mind package, laid out like the garden average: the totals, the members, then month by month the orders it paid for
+async function viewPeace() {
+  S.month = "peace";
+  const m = $("#main");
+  m.onclick = null;
+  m.innerHTML = `<div class="bar"><button class="btn quiet" id="back">${L("→ الشهور", "← Months")}</button><h2>${L("باقة راحة البال", "Peace of Mind package")}</h2></div><div id="gBody">${skel(4)}</div>`;
+  $("#back").onclick = () => { S.month = ""; viewMonths(); };
+  if (!S.peace) { const r = await api("months"); if (r.ok) S.peace = r.peace; }
+  if (S.tab !== "months" || S.month !== "peace") return;
+  const pk = S.peace;
+  if (!pk) { $("#gBody").innerHTML = `<div class="empty">${L("لا توجد بيانات", "No data")}</div>`; return; }
+  const left = pk.paid - pk.spent, mo = (d) => String(d || "").slice(0, 7);
+  const months = [...new Set(pk.visits.map((v) => mo(v.date)))].sort().reverse();
+  const byGrp = {}; pk.visits.forEach((v) => { if (v.known) byGrp[v.grp] = (byGrp[v.grp] || 0) + v.cost; });
+  const grpRows = Object.entries(byGrp).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="hrow"><div class="nm">${esc(groupName(k))}</div><div></div><div class="val">${sar(v)}</div></div>`).join("");
+  const orders = (rows) => tbl([
+    [L("التاريخ", "Date"), (v) => dayLabel(v.date)],
+    [L("الطلب", "Order"), (v) => (v.no ? `#<bdi class="num">${v.no}</bdi>` : "—"), 0, "hm"],
+    [L("الخدمة", "Service"), (v) => esc(v.service), 0, "wr"],
+    [L("العنوان", "Address"), (v) => `<bdi class="num">${esc(v.address)}</bdi>`, 0, "hm"],
+    [L("التكلفة", "Cost"), (v) => (v.known ? n2(v.cost) : `<span class="pill wait">${L("بدون تكلفة", "No cost")}</span>`), 1],
+  ], rows);
+  $("#gBody").innerHTML = `<div class="card avgc" style="cursor:default"><div class="mstats" style="border:0;padding-top:0"><div><b>${k0(pk.paid)}</b><span>${L("المدفوع", "Paid")}</span></div><div><b>${k0(pk.spent)}</b><span>${L("المصروف", "Spent")}</span></div><div><b class="${left < 0 ? "neg" : ""}">${k0(left)}</b><span>${L("المتبقي", "Left")}</span></div></div>
+      <p class="hint" style="text-align:center;margin:10px 0 0"><bdi class="num">${(Math.round(pk.paid * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}</bdi> − <bdi class="num">${(Math.round(pk.spent * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}</bdi> = <bdi class="num">${(Math.round(left * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}</bdi> ${L("ر.س", "SAR")}</p></div>
+    <div class="card"><h3>${L("المشتركين", "Members")}</h3>
+      <div class="chips">${pk.members.map((a) => `<span class="chip" aria-pressed="true"><bdi class="num">${esc(a)}</bdi></span>`).join("") || `<span class="hint">—</span>`}</div>
+      ${grpRows ? `<div style="margin-top:8px">${grpRows}</div>` : ""}</div>
+    ${months.map((k) => { const rows = pk.visits.filter((v) => mo(v.date) === k), sp = rows.reduce((t, v) => t + (v.known ? v.cost : 0), 0);
+      return `<details class="card"><summary><b>${esc(monthName(k))}</b> <span class="hint">· ${rows.length} ${L("طلب", "orders")} · ${sar(sp)}</span></summary><div style="margin-top:8px">${orders(rows)}</div></details>`; }).join("")}
+    ${(pk.payments || []).length ? `<details class="card"><summary><b>${L("الدفعات", "Payments")}</b> <span class="hint">· ${sar(pk.paid)}</span></summary><div style="margin-top:8px">${tbl([
+      [L("التاريخ", "Date"), (p) => dayLabel(p.date)],
+      [L("البيان", "Details"), (p) => esc(p.note || "—"), 0, "wr"],
+      [L("المبلغ", "Amount"), (p) => n2(p.amount), 1],
+    ], pk.payments)}</div></details>` : ""}`;
 }
 // the garden average: the expense categories counted, and month by month the visits, the totals and the documents behind them
 async function viewGarden() {
