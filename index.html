@@ -444,6 +444,8 @@ try {
 // Hindi (Arabic-Indic) and Persian digits typed anywhere are sent and saved as 0-9
 const enDigits = (v) => (typeof v === "string" ? v.replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[۰-۹]/g, (c) => "۰۱۲۳۴۵۶۷۸۹".indexOf(c)) : Array.isArray(v) ? v.map(enDigits) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enDigits(x)])) : v);
 async function api(op, args = {}) {
+  // any change to an order makes the search read the orders again
+  if (/^(visits|subs|customers)\./.test(op) && !/\.(list|detail|page|record|find|chat|comms)$/.test(op)) S.allOrd = null;
   let r;
   try {
     // the appointment reminder's panel has its own small function, with the same sign-in. The session goes in the body as plain text,
@@ -720,7 +722,7 @@ function drawToday(r, o, cards) {
     <div class="chips dsw">${[["today", L("اليوم", "Today")], ["tmr", L("بكرة", "Tomorrow")]].map(([k, t]) => `<button class="chip" data-dcol="${k}" aria-pressed="${S.todayCol === k}">${t} <span class="num cn">${k === "today" ? vs.length : tmr.length}</span></button>`).join("")}</div>
     <div class="dcols">
       ${col("today", L("زيارات اليوم", "Today's visits"), vs, "", L("لا توجد زيارات اليوم", "No visits today"))}
-      ${col("tmr", `${L("بكرة", "Tomorrow")} · ${esc(dayLabel(days[0].d).split(L("، ", ", ")).pop())}`, tmr, tmr.length ? `<p class="hint tneed">${todo.length ? "⚠ " + todo.map((x) => `<b class="num">${x[0]}</b> ${x[1]}`).join(" · ") : L("كلها مؤكدة ولها فريق", "All confirmed, each with a team")}</p>` : "", L("لا توجد زيارات بكرة", "No visits tomorrow"))}
+      ${col("tmr", `${L("بكرة", "Tomorrow")} · ${esc(dayLabel(days[0].d).split(L("، ", ", ")).pop())}`, tmr, tmr.length ? `<p class="hint tneed">${todo.length ? "⚠ " + todo.map((x) => `<b class="num">${x[0]}</b> ${x[1]}`).join(" · ") : L("كلها مؤكدة ولها فريق", "All confirmed, each with a team")}</p>` : "", !o ? L("جاري تحميل زيارات بكرة…", "Loading tomorrow's visits…") : o.ok ? L("لا توجد زيارات بكرة", "No visits tomorrow") : L("تعذر تحميل زيارات بكرة. اضغط تحديث.", "Tomorrow's visits did not load. Press Refresh."))}
     </div>
     <div class="day" style="margin-top:18px">${L(`الأيام الجاية (`, `The coming days (`)}${week.length - tmr.length})${o && !o.ok ? L(" · تعذر التحميل", " · unable to load") : ""}</div>
     <div class="list">${days.slice(1).map((x) => `<div class="wrow${x.list.length ? " wopen" : " none"}" ${x.list.length ? `data-wd="${x.d}" role="button" tabindex="0"` : ""}><span>${esc(dayLabel(x.d))}</span><b class="num">${x.list.length}</b>${x.list.length ? `<small>${esc(parts(x.list))}</small>` : ""}</div>${x.list.length ? `<div class="wvis" data-wv="${x.d}" hidden><div class="list cards">${x.list.slice().sort((a, b) => ((a.time || "") > (b.time || "") ? 1 : -1)).map(rowVisit).join("")}</div></div>` : ""}`).join("")}</div>`;
