@@ -131,7 +131,7 @@ function editProduct(p, brand) {
     <label>${L(`السعر (ر.س)`, `Price (SAR)`)}<input name="price" required inputmode="decimal" class="num" value="${esc(p.price)}"></label>
     <label>${L(`الوحدة`, `Unit`)}<input name="unit" value="${esc(p.unit || "")}" placeholder="للزيارة"></label>
     <label>${L(`الترتيب`, `Display order`)}<input name="sort" inputmode="numeric" class="num" value="${esc(p.sort)}"></label>
-    <label class="full">${L(`رابط الدفع في سلة`, `Salla payment link`)}<input name="pay_url" required class="num" value="${esc(p.pay_url)}" placeholder="https://salla.sa/homecarepro/..."></label>
+    <label class="full">${L(`رابط الدفع في سلة`, `Salla payment link`)}<input name="pay_url" ${p.staff_only ? "" : "required"} class="num" value="${esc(p.pay_url)}" placeholder="https://salla.sa/homecarepro/..."></label>
     <label class="full">${L(`وصف قصير يظهر للعميل`, `Short description shown to customers`)}<textarea name="blurb">${esc(p.blurb || "")}</textarea></label>
     <p class="full" style="margin:0;font-weight:500">${L(`اسم المهمة عند الفريق`, `Task name shown to the team`)} <span style="font-weight:400;color:var(--muted)">${L(`(اتركه فاضي لياخذ اسم مهمة القسم)`, `(leave blank to use the section's task name)`)}</span></p>
     <label>${L(`بالعربي`, `Arabic`)}<input name="task_ar" value="${esc(p.task_ar || "")}"></label>
