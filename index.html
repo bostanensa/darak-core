@@ -585,13 +585,13 @@ function pulseDraw() { const i = $(".brand i"); if (i) i.innerHTML = L("منصة
 
 // ---------- shell ----------
 // the main lists, each with its parts
-const NAVG = [["today", L("اليوم", "Today"), ["today"]], ["book", L("الحجز", "Bookings"), ["orders", "cal", "sections"]], ["team", L("الفريق", "Team"), ["team", "exec"]], ["faq", L("الردود الجاهزة", "Saved replies"), ["faq"]]];
-const SUBL = { orders: L("الطلبات", "Orders"), cal: L("التقويم", "Calendar"), sections: L("الأقسام والمواعيد", "Sections and schedules"), team: L("الفرق والأعضاء", "Teams and members"), exec: L("سجل التنفيذ", "Service log") };
+const NAVG = [["today", L("اليوم", "Today"), ["today"]], ["book", L("الحجز", "Bookings"), ["orders", "cal", "sections"]], ["team", L("الفريق", "Team"), ["team", "exec"]], ["more", L("المزيد", "More"), ["faq"]]];
+const SUBL = { orders: L("الطلبات", "Orders"), cal: L("التقويم", "Calendar"), sections: L("الأقسام والمواعيد", "Sections and schedules"), team: L("الفرق والأعضاء", "Teams and members"), exec: L("سجل التنفيذ", "Service log"), faq: L("الردود الجاهزة", "Saved replies") };
 const grpOf = (t) => NAVG.find((g) => g[2].includes(t)) || NAVG[0];
 function shell() {
   $("#app").innerHTML = `<header class="top"><div class="brand"><b>${L(`دارك`, `Darak`)}</b><span>${L(`لراحة بالك وأكثر`, `Peace of mind, and more`)}</span><i>${L(`منصة العمليات`, `Operations platform`)}${pulseText()}</i>${visitsBtn()}${themeBtn()}${langBtn()}</div>
-    <nav class="tabs" role="tablist">${NAVG.map(([k, t, subs]) => `<button role="tab" data-grp="${k}" aria-selected="${subs.includes(S.tab)}">${t}</button>`).join("")}</nav>
-    ${grpOf(S.tab)[2].length > 1 ? `<nav class="subs">${grpOf(S.tab)[2].map((k) => `<button data-tab="${k}" aria-pressed="${S.tab === k}">${SUBL[k]}</button>`).join("")}</nav>` : ""}</header><main id="view"></main>`;
+    <nav class="tabs" role="tablist">${NAVG.map(([k, t, subs]) => `<button role="tab" data-grp="${k}" aria-selected="${subs.includes(S.tab)}"${k === "more" ? ' style="font-size:.8em;opacity:.75"' : ""}>${t}</button>`).join("")}</nav>
+    ${grpOf(S.tab)[2].length > 1 || grpOf(S.tab)[0] === "more" ? `<nav class="subs">${grpOf(S.tab)[2].map((k) => `<button data-tab="${k}" aria-pressed="${S.tab === k}">${SUBL[k]}</button>`).join("")}</nav>` : ""}</header><main id="view"></main>`;
   // a main list opens on the part last used in it; its parts sit on the second row
   $("nav.tabs").onclick = (e) => { const b = e.target.closest("[data-grp]"); if (!b) return; const g = NAVG.find((x) => x[0] === b.dataset.grp); S.tab = g[2].includes(S.lastSub[g[0]]) ? S.lastSub[g[0]] : g[2][0]; shell(); render(); };
   const sn = $("nav.subs");

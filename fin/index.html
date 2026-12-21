@@ -1366,7 +1366,7 @@ function expForm(x = null) {
     </div>
     <label class="f"><span>${L("الفريق", "Team")}</span><select id="team"><option value="">—</option>${teams.map((t) => `<option value="${t.id}" ${x?.paidFrom !== "custody" && x?.teamId === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
     <label class="f"><span>${L("الزيارة", "Visit")}</span><select id="vis"><option value="">${L("بدون زيارة", "No visit")}</option></select></label>
-    ${S.assets.some((a) => a.active || a.id === x?.assetId) ? `<label class="f"><span>${L("صيانة أصل", "Maintenance of an asset")}</span><select id="ast"><option value="">—</option>${S.assets.filter((a) => a.active || a.id === x?.assetId).map((a) => `<option value="${a.id}" ${x?.assetId === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>` : ""}
+    ${S.assets.some((a) => a.active || a.id === x?.assetId) ? `<details ${x?.assetId ? "open" : ""} style="margin:4px 0 10px"><summary class="hint">${L("المزيد", "More")}</summary><label class="f" style="margin-top:8px"><span>${L("صيانة أصل", "Maintenance of an asset")}</span><select id="ast"><option value="">—</option>${S.assets.filter((a) => a.active || a.id === x?.assetId).map((a) => `<option value="${a.id}" ${x?.assetId === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label></details>` : ""}
     <label class="f"><span>${L("ملاحظة", "Note")}</span><textarea id="note" maxlength="600">${esc(x?.note || "")}</textarea></label>
     <div class="f"><span>${L("صورة الفاتورة", "Receipt photo")}</span><div class="photo-in"><input type="file" id="pic" accept="image/*,application/pdf"><span id="picV">${x?.photo ? "📎" : ""}</span></div></div>
     <p class="err" id="er"></p>
