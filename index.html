@@ -81,6 +81,10 @@ main{max-width:980px;margin:0 auto;padding:18px 16px 80px;min-height:60vh}
 .mcard{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;background:var(--mist);display:flex;flex-direction:column;gap:3px}
 .mcard b{font-weight:600}.mcard .hint{font-size:12.5px}.mcard .ft{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;color:var(--muted);font-size:13px}
 @media(max-width:600px){.kgrid,.list.cards{grid-template-columns:1fr}}
+.kgrid.even{align-items:stretch}.pcard{display:flex;flex-direction:column;gap:4px}.pcard .acts{margin-top:auto;padding-top:10px}
+.pcard .ph{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;padding:4px 0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}.pcard .ph b{font-size:17px;font-weight:600}.pcard .ph i{margin-inline-start:auto;font-style:normal;font-size:20px;color:var(--muted)}
+.pbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:6px}.pbar input{flex:1 1 220px;max-width:380px;min-height:42px;padding:9px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--paper);color:var(--ink);font:inherit}@media(max-width:600px){.pbar input{max-width:none;flex-basis:100%}}.psec{margin:18px 0 8px}.poff{margin-top:18px}.poff>summary{cursor:pointer;padding:8px 0;font-weight:600}
+.pinfo{display:flex;gap:10px;margin:0!important}.pinfo>div{flex:1;font-size:13px;color:var(--muted)}.pinfo b{display:block;font-size:17px;color:var(--ink)}
 .card h3{margin:0 0 2px;font-size:17px;font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .card h3 small{font-weight:400;color:var(--muted);font-size:13.5px}
 .card .meta{color:var(--muted);font-size:14px}
@@ -1581,6 +1585,10 @@ function viewTeam() {
     const sg = e.target.closest("[data-seg]");
     if (sg) { S.teamSeg = sg.dataset.seg; S.login = null; return viewTeam(); }
     const t = e.target.closest("[data-team]"), a = e.target.closest("[data-addmem]"), m = e.target.closest("[data-mem]");
+    const pf = e.target.closest("[data-pf]"), rl = e.target.closest("[data-role]");
+    if (pf) { S.pf = pf.dataset.pf; return viewTeam(); }
+    if (rl) { rl.disabled = true; return px("parties.save", { party: { id: rl.dataset.pid, role: rl.dataset.role } }).then((r) => { rl.disabled = false; if (!r.ok) return toast(r.error); const k = resParty(rl.dataset.pid); if (k) k.role = rl.dataset.role; $("#pList") && ($("#pList").innerHTML = partyList()); toast(L("تم الحفظ", "Saved")); }); }
+    const po = e.target.closest(".poff>summary"); if (po) S.poff = !po.parentElement.open;
     const g = e.target.closest("[data-mgr]"), k = e.target.closest("[data-party]"), w = e.target.closest("[data-worker]");
     if (e.target.id === "addParty") return editParty({ kind: "freelancer", active: true });
     const rm = e.target.closest("[data-rmmail]");
@@ -1608,6 +1616,7 @@ function viewTeam() {
   }
   if (seg === "login") return teamLogin();
   $("#teamBody").innerHTML = seg === "mgrs" ? teamMgrs() : seg === "res" ? teamRes() : teamTeams();
+  if ($("#pq")) $("#pq").oninput = (e) => { S.pq = e.target.value; $("#pList").innerHTML = partyList(); };
 }
 // who may sign in with Google, and the last sign-ins with their device
 const deviceOf = (ua) => {
@@ -1662,17 +1671,40 @@ function teamMgrs() {
   const role = (m) => { const d = VISIT_GROUPS.filter((g) => (m.depts || []).includes(g.key)).map((g) => g.name), w = m.worker_id && resWorker(m.worker_id); return [d.length ? L(`مدير ${d.join(" · ")}`, `Manager, ${d.join(" · ")}`) : L(`منظم`, `Organiser`), w ? resWho(w) : ""].filter(Boolean).join(" · "); };
   return `<div class="card">${people.length ? `<div class="mcards">${people.map((m, i) => `<div class="mcard"><b>${esc(m.name || L("مدير", "Manager"))}</b>${role(m) ? `<div class="hint">${esc(role(m))}</div>` : ""}<div class="ft"><bdi class="num">${esc(localPhone(m.phone))}</bdi><button class="btn quiet" data-mgr="${i}">${L(`تعديل`, `Edit`)}</button></div></div>`).join("")}</div>` : `<div class="meta">${L(`لا يوجد مدير مسجل.`, `No managers registered.`)}</div>`}</div>`;
 }
+const PF = () => [["", L("الكل", "All")], ["company", L("شركات", "Companies")], ["establishment", L("مؤسسات", "Establishments")], ["freelancer", L("مستقلين", "Freelancers")], ["employee", L("موظفين", "Employees")]];
 function teamRes() {
-  const parties = S.res.contractors || [], workers = S.res.workers || [];
+  const kinds = new Set((S.res.contractors || []).map((k) => k.kind));
+  return `<div class="pbar"><input id="pq" type="search" placeholder="${L("اسم جهة أو فرد أو جوال", "Party, person or mobile")}" value="${esc(S.pq || "")}"><div class="chips">${PF().filter(([v]) => !v || kinds.has(v)).map(([v, t]) => `<button class="chip" data-pf="${v}" aria-pressed="${(S.pf || "") === v}">${t}</button>`).join("")}</div></div><div id="pList">${partyList()}</div>`;
+}
+// executors with their people and teams, suppliers with what was bought from them, then the ones not classified; stopped ones fold below
+function partyList() {
+  const workers = S.res.workers || [], q = enDigits(String(S.pq || "")).trim().toLowerCase();
+  const hit = (...t) => !q || t.some((v) => String(v || "").toLowerCase().includes(q) || (/^\d+$/.test(q) && localPhone(v || "").includes(q)));
   const row = (w) => { const m = S.members.find((x) => x.worker_id === w.id), l = resLink(w.id), t = l ? [l.title, KIND[l.kind]].filter(Boolean).join(" · ") : ""; return `<div class="mcard"><div><b>${esc(w.name)}</b> ${w.active ? "" : `<span class="pill off">${L(`موقوف`, `Inactive`)}</span>`}</div>${t ? `<div class="hint">${esc(t)}</div>` : ""}<div class="ft"><span><bdi class="num">${esc(localPhone(w.phone || ""))}</bdi>${m ? " · " + esc(teamOf(m.staff_id)?.name || "") : ""}</span><button class="btn quiet" data-worker="${w.id}">${L(`تعديل`, `Edit`)}</button></div></div>`; };
+  const people = (k) => workers.filter((w) => resLink(w.id)?.contractor_id === k.id);
+  const list = (S.res.contractors || []).filter((k) => (!S.pf || k.kind === S.pf) && (hit(k.name, k.phone, k.notes) || people(k).some((w) => hit(w.name, w.phone))));
+  const card = (k) => {
+    const mine = people(k), st = S.pstats?.[k.id], sup = k.role === "supplier";
+    const lines = [];
+    if (!sup) {
+      if (st?.teams || st?.visits) lines.push([st.teams ? L(`${st.teams === 1 ? "فريق" : st.teams === 2 ? "فريقين" : st.teams + " فرق"}`, pl(st.teams, "team", "teams")) : "", st.visits ? L(`${st.visits} زيارة منفذة`, pl(st.visits, "visit done", "visits done")) : ""].filter(Boolean).join(" · "));
+      if (k.role && !mine.length) lines.push(L("لا يوجد أفراد", "No people"));
+    }
+    if (st?.expenses) lines.push(`${sup ? L("المشتريات", "Purchases") : L("المدفوع", "Paid")}: <b>${esc(money(st.spent))}</b> · ${L(`<span class="num">${st.expenses}</span> ${st.expenses > 2 && st.expenses < 11 ? "فواتير" : "فاتورة"}`, pl(st.expenses, "invoice", "invoices"))}`, `${L("آخر فاتورة", "Last invoice")}: ${esc(dayLabel(st.last))}`);
+    else if (st && sup) lines.push(L("ما فيه فواتير", "No invoices"));
+    return `<div class="card pcard"><button class="ph" data-party="${k.id}"><b>${esc(k.name)}</b><span class="pill">${KIND[k.kind] || esc(k.kind)}</span>${k.role === "both" ? `<span class="pill gold">${ROLE.both}</span>` : ""}<i aria-hidden="true">${EN ? "›" : "‹"}</i></button>
+      ${k.phone ? `<div class="meta"><bdi class="num">${esc(localPhone(k.phone))}</bdi></div>` : ""}${lines.map((t) => `<div class="meta">${t}</div>`).join("")}
+      ${mine.length ? `<div class="mcards">${mine.map(row).join("")}</div>` : ""}
+      ${k.role ? "" : `<div class="acts chips">${Object.entries(ROLE).map(([v, t]) => `<button class="chip" data-role="${v}" data-pid="${k.id}">${t}</button>`).join("")}</div>`}</div>`;
+  };
+  const sec = (t, xs) => xs.length ? `<h3 class="psec">${t} <span class="hint num">${xs.length}</span></h3><div class="kgrid ${xs.some((k) => people(k).length) ? "" : "even"}">${xs.map(card).join("")}</div>` : "";
+  const on = list.filter((k) => k.active), off = list.filter((k) => !k.active);
   const linked = new Set((S.res.contracts || []).filter((c) => !c.ends_on).map((c) => c.worker_id));
-  const loose = workers.filter((w) => !linked.has(w.id));
-  return `<div class="kgrid">` + parties.map((k) => {
-    const mine = workers.filter((w) => resLink(w.id)?.contractor_id === k.id);
-    return `<div class="card"><h3>${esc(k.name)} <span class="pill">${KIND[k.kind] || k.kind}</span> ${k.active ? "" : `<span class="pill off">${L(`موقوفة`, `Inactive`)}</span>`}${k.phone ? ` <small class="num">${esc(localPhone(k.phone))}</small>` : ""}</h3>
-      ${mine.length ? `<div class="mcards">${mine.map(row).join("")}</div>` : `<div class="meta">${L(`لا يوجد أفراد.`, `No people.`)}</div>`}
-      <div class="acts"><button class="btn quiet" data-party="${k.id}">${L(`تعديل الجهة`, `Edit party`)}</button></div></div>`;
-  }).join("") + (loose.length ? `<div class="card"><h3>${L(`بدون جهة`, `No party`)}</h3><div class="mcards">${loose.map(row).join("")}</div></div>` : "") + `</div>`;
+  const loose = S.pf ? [] : workers.filter((w) => !linked.has(w.id) && hit(w.name, w.phone));
+  const html = sec(L("غير مصنّف", "Not classified"), on.filter((k) => !k.role)) + sec(L("المنفّذون", "Contractors"), on.filter((k) => k.role === "executor" || k.role === "both")) + sec(L("الموردون", "Suppliers"), on.filter((k) => k.role === "supplier"))
+    + (loose.length ? `<h3 class="psec">${L("أفراد بدون جهة", "People with no party")} <span class="hint num">${loose.length}</span></h3><div class="mcards">${loose.map(row).join("")}</div>` : "")
+    + (off.length ? `<details class="poff" ${q || S.poff ? "open" : ""}><summary>${L("الموقوفة", "Stopped")} <span class="hint num">${off.length}</span></summary><div class="kgrid even">${off.map(card).join("")}</div></details>` : "");
+  return html || `<div class="empty">${L("ما فيه نتائج", "Nothing found")}</div>`;
 }
 // ---------- executive resources: contracting parties and the people who do the work ----------
 const KIND = { employee: L("موظف", "Employee"), freelancer: L("مستقل", "Freelancer"), establishment: L("مؤسسة", "Establishment"), company: L("شركة", "Company") };
@@ -1691,21 +1723,62 @@ function spanText(from, to) {
   return [y ? `${y} سنة` : "", m ? `${m} شهر` : "", d || (!y && !m) ? `${d} يوم` : ""].filter(Boolean).join(" و");
 }
 const kindOpts = (cur) => `<option value="">—</option>${Object.entries(KIND).map(([v, t]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${t}</option>`).join("")}`;
-const partyOpts = (cur) => `<option value="">—</option>${(S.res.contractors || []).filter((k) => k.active || k.id === cur).map((k) => `<option value="${k.id}" ${k.id === cur ? "selected" : ""}>${esc(k.name)}</option>`).join("")}`;
+const partyOpts = (cur) => `<option value="">—</option>${(S.res.contractors || []).filter((k) => (k.active && k.role !== "supplier") || k.id === cur).map((k) => `<option value="${k.id}" ${k.id === cur ? "selected" : ""}>${esc(k.name)}</option>`).join("")}`;
 async function resLoad() {
+  // the figures come a moment after the list, so the page never waits for them
+  statsLoad().then(() => { if (S.res && $("#pList")) $("#pList").innerHTML = partyList(); });
   const r = await api("res.get");
   if (r.ok) S.res = r;
   return r;
 }
+// parties: their figures, saving with the role, and deleting. They live with the finance links function (finx), same sign-in;
+// an email without the finance space gets no figures there and the page works without them
+async function px(op, args = {}) {
+  try {
+    const r = await fetch(API.replace(/\/api$/, "/finx") + REG, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ ...args, op, token }) });
+    const out = await r.json().catch(() => ({ ok: false, error: L("رد غير مفهوم من الخادم", "The server returned an unexpected response") }));
+    if (r.status === 401) return { ok: false, noAccess: true, error: L("ما عندك صلاحية لهذا", "You don't have access to this") };
+    if (EN && out.error) out.error = errEn(out.error);
+    return out;
+  } catch { return { ok: false, error: errEn("تعذر الاتصال. تحقق من الإنترنت وحاول مرة ثانية.") }; }
+}
+async function statsLoad() { const r = await px("parties.stats"); S.pstats = r.ok ? Object.fromEntries(r.rows.map((x) => [x.id, x])) : null; }
+const ROLE = { supplier: L("مورّد", "Supplier"), executor: L("منفّذ", "Contractor"), both: L("مورّد ومنفّذ", "Supplier and contractor") };
 function editParty(k) {
-  openDlg(k.id ? L("تعديل الجهة", "Edit party") : L("جهة جديدة", "New party"), `<label class="full">${L(`الاسم`, `Name`)}<input name="name" required value="${esc(k.name || "")}"></label>
+  const st = k.id ? S.pstats?.[k.id] : null, teams = k.id ? S.staff.filter((t) => t.contractor_id === k.id) : [], mine = k.id ? (S.res.workers || []).filter((w) => resLink(w.id)?.contractor_id === k.id) : [];
+  // what is tied to it decides whether it can be deleted; the server checks again
+  const held = teams.length || (S.res.contracts || []).some((c) => c.contractor_id === k.id) || st?.visits;
+  const info = !k.id ? "" : `${st?.expenses ? `<div class="full card pinfo"><div>${L("المدفوع", "Paid")}<b>${esc(money(st.spent))}</b></div><div>${L("الفواتير", "Invoices")}<b class="num">${st.expenses}</b></div><div>${L("المتوسط", "Average")}<b>${esc(money(Math.round(st.spent / st.expenses)))}</b></div></div>
+      <div class="full scroll"><table><tbody>${st.recent.map((x) => `<tr><td class="num">${esc(x.date)}</td><td>${esc(x.note || "")}</td><td>${esc(money(x.amount))}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    ${teams.length || mine.length || st?.visits ? `<div class="full meta">${[teams.length ? `${L("الفرق", "Teams")}: ${teams.map((t) => esc(t.name)).join("، ")}` : "", mine.length ? `${L("الأفراد", "People")}: ${mine.map((w) => esc(w.name)).join("، ")}` : "", st?.visits ? `${L("الزيارات المنفذة", "Visits done")}: <span class="num">${st.visits}</span>` : ""].filter(Boolean).join("<br>")}</div>` : ""}`;
+  openDlg(k.id ? k.name : L("جهة جديدة", "New party"), `${info}<label class="full">${L(`الاسم`, `Name`)}<input name="name" required value="${esc(k.name || "")}"></label>
+    <label>${L(`الدور`, `Role`)}<select name="role"><option value="">${L("غير مصنّف", "Not classified")}</option>${Object.entries(ROLE).map(([v, t]) => `<option value="${v}" ${v === k.role ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <label>${L(`طبيعة العلاقة`, `Relationship type`)}<select name="kind">${Object.entries(KIND).map(([v, t]) => `<option value="${v}" ${v === k.kind ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <label>${L(`الجوال`, `Mobile`)}<input name="phone" inputmode="tel" class="num" value="${esc(localPhone(k.phone || ""))}" placeholder="05XXXXXXXX"></label>
-    <label class="full">${L(`ملاحظات`, `Notes`)}<input name="notes" value="${esc(k.notes || "")}"></label>
-    <label class="check full"><input type="checkbox" name="active" ${k.active !== false ? "checked" : ""}>${L(`الجهة فعّالة`, `Party is active`)}</label>`,
-    `<button class="btn" value="save">${L(`حفظ`, `Save`)}</button>`, async (f) => {
-      const r = await api("contractors.save", { contractor: { ...f, id: k.id || "" } });
+    <label class="full">${L(`ملاحظات`, `Notes`)}<input name="notes" value="${esc(k.notes || "")}"></label>`,
+    `<button class="btn" value="save">${L(`حفظ`, `Save`)}</button>${k.id ? `<button class="btn quiet" value="toggle" formnovalidate>${k.active ? L("إيقاف", "Stop") : L("تشغيل", "Activate")}</button>${held ? "" : `<button class="btn danger" value="remove" formnovalidate>${L("حذف", "Delete")}</button>`}` : ""}`, async (f, action) => {
+      if (action === "remove") {
+        if (st?.expenses) { moveParty(k, st); return "stay"; }
+        if (!confirm(L(`حذف «${k.name}»؟`, `Delete "${k.name}"?`))) return "stay";
+        const r = await px("parties.delete", { id: k.id });
+        if (r.needTarget) { await statsLoad(); moveParty(k, S.pstats?.[k.id] || { expenses: 0 }); return "stay"; }
+        if (r.ok) { toast(L("تم الحذف", "Deleted")); await resLoad(); render(); }
+        return r;
+      }
+      let r = await px("parties.save", { party: action === "toggle" ? { id: k.id, active: !k.active } : { ...f, id: k.id || "" } });
+      // no finance access: the rest of the details still save, without the role
+      if (r.noAccess) r = await api("contractors.save", { contractor: action === "toggle" ? { ...k, active: !k.active } : { ...f, id: k.id || "", active: k.active !== false } });
       if (r.ok) { toast(L("تم الحفظ", "Saved")); await resLoad(); render(); }
+      return r;
+    });
+}
+// deleting a party that has invoices: they move to another one first, so none loses who it was paid to
+function moveParty(k, st) {
+  const to = (S.res.contractors || []).filter((x) => x.id !== k.id).sort((a, b) => Number(b.active) - Number(a.active));
+  openDlg(L(`حذف «${k.name}»`, `Delete "${k.name}"`), `<label class="full">${L(`تنتقل الفواتير (${st.expenses}) إلى`, `Move its ${pl(st.expenses, "invoice", "invoices")} to`)}<select name="to" required><option value="">—</option>${to.map((x) => `<option value="${x.id}">${esc(x.name)}${x.active ? "" : L(" (موقوفة)", " (stopped)")}</option>`).join("")}</select></label>`,
+    `<button class="btn danger" value="go">${L("نقل وحذف", "Move and delete")}</button>`, async (f) => {
+      const r = await px("parties.delete", { id: k.id, to: f.to });
+      if (r.ok) { toast(L(`انحذفت، وانتقلت ${r.moved} فاتورة`, `Deleted, ${r.moved} moved`)); await resLoad(); render(); }
       return r;
     });
 }
@@ -1723,7 +1796,13 @@ function editWorker(w) {
     <label>${L(`التصنيف`, `Classification`)}<select name="kind">${kindOpts("employee")}</select></label>
     <label>${L(`المنصب`, `Position`)}<input name="title"></label>
     <label>${L(`تاريخ أول عمل`, `Start date`)}<input type="date" name="from"></label>`}`,
-    `<button class="btn" value="save">${L(`حفظ`, `Save`)}</button>`, async (f) => {
+    `<button class="btn" value="save">${L(`حفظ`, `Save`)}</button>${w.id && !S.members.some((m) => m.worker_id === w.id) && !managers().some((m) => m.worker_id === w.id) ? `<button class="btn danger" value="remove" formnovalidate>${L("حذف", "Delete")}</button>` : ""}`, async (f, action) => {
+      if (action === "remove") {
+        if (!confirm(L(`حذف «${w.name}» وسجله؟`, `Delete "${w.name}" and their record?`))) return "stay";
+        const r = await px("workers.delete", { id: w.id });
+        if (r.ok) { toast(L("تم الحذف", "Deleted")); await resLoad(); reload(); }
+        return r;
+      }
       const body = { id: w.id || "", name: f.name, phone: f.phone, notes: f.notes, active: f.active };
       if (!w.id && f.from) body.period = { contractor_id: f.contractor_id, kind: f.kind, title: f.title, from: f.from };
       const r = await api("workers.save", { worker: body });
@@ -2043,7 +2122,7 @@ function editTeam(t) {
   t = t || { name: "", active: true };
   openDlg(t.id ? L("تعديل الفريق", "Edit team") : L("فريق جديد", "New team"), `<input type="hidden" name="id" value="${esc(t.id || "")}"><label class="full">${L(`اسم الفريق`, `Team name`)}<input name="name" required value="${esc(t.name)}" placeholder="${L(`فريق دارك 1`, `Darak Team 1`)}"></label>
     <div class="full"><label>${L(`تخصص الفريق (الأقسام اللي ينفذها)`, `Team specialisation (the sections it serves)`)}</label><div class="days">${S.sections.filter((s) => s.has_slots).map((s) => `<label><input type="checkbox" name="trades" data-multi="1" value="${esc(s.id)}" ${t.id && secTeams(s).includes(t.id) ? "checked" : ""}>${esc(secName(s))}</label>`).join("")}</div></div>
-    ${S.res ? `<label class="full">${L(`الجهة المسؤولة`, `Responsible party`)}<select name="contractor_id"><option value="">—</option>${(S.res.contractors || []).filter((k) => k.active || k.id === t.contractor_id).map((k) => `<option value="${k.id}" ${k.id === t.contractor_id ? "selected" : ""}>${esc(k.name)} · ${KIND[k.kind] || ""}</option>`).join("")}</select></label>` : ""}
+    ${S.res ? `<label class="full">${L(`الجهة المسؤولة`, `Responsible party`)}<select name="contractor_id"><option value="">—</option>${(S.res.contractors || []).filter((k) => (k.active && k.role !== "supplier") || k.id === t.contractor_id).map((k) => `<option value="${k.id}" ${k.id === t.contractor_id ? "selected" : ""}>${esc(k.name)} · ${KIND[k.kind] || ""}</option>`).join("")}</select></label>` : ""}
     <label class="check full"><input type="checkbox" name="active" ${t.active ? "checked" : ""}>${L(`الفريق يعمل`, `Team is active`)}</label>`, `<button class="btn" value="save">${L(`حفظ`, `Save`)}</button>${t.id ? `<button class="btn danger" value="remove" formnovalidate>${L(`حذف الفريق`, `Delete team`)}</button>` : ""}`, async (f, action) => {
     if (action === "remove") {
       if (!confirm(L("حذف هذا الفريق؟ أعضاؤه ينحذفون معه، وأقسامه تبقى بدون فريق لين تختار لها فريق.", "Delete this team? Its members will be removed with it, and its sections will have no team until you assign one."))) return "stay";

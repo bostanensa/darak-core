@@ -1253,7 +1253,7 @@ async function linkForm(x, partyId, picked) {
       + `<p class="hint" id="ptl" style="margin:4px 0 0">${tail}</p>`;
   };
   d.innerHTML = `<form class="dlg" id="lkf"><h3>${esc(catName(x.categoryId))} · ${sar(x.amount)}</h3>
-    <label class="f"><span>${L("الجهة", "Paid to")}</span><select id="pty"><option value="">—</option>${S.parties.filter((k) => k.active || k.id === partyId).map((k) => `<option value="${k.id}" ${k.id === partyId ? "selected" : ""}>${esc(k.name)}</option>`).join("")}</select></label>
+    <label class="f"><span>${L("الجهة", "Paid to")}</span><select id="pty"><option value="">—</option>${S.parties.filter((k) => k.active || k.id === partyId).map((k) => `<option value="${k.id}" ${k.id === partyId ? "selected" : ""}>${esc(k.name)}${k.role ? ` · ${{ supplier: L("مورّد", "Supplier"), executor: L("منفّذ", "Contractor"), both: L("مورّد ومنفّذ", "Supplier and contractor") }[k.role]}` : ""}</option>`).join("")}</select></label>
     <div class="f"><span>${L("الطلبات اللي يغطيها", "Orders it paid for")}</span><input id="oqn" inputmode="numeric" placeholder="${L("رقم الطلب", "Order no.")}" style="margin-bottom:8px"><div class="chips" id="ords">${skel(2)}</div></div>
     <div id="pts"></div>
     <p class="err" id="er"></p>
