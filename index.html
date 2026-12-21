@@ -310,6 +310,8 @@ header.top .brand [data-visits] b{font-size:13px;font-weight:700;line-height:1.7
 <script>
 "use strict";
 const API = "https://cpnrvasipnjylkbfftjg.supabase.co/functions/v1/api";
+// every call runs in Frankfurt, next to the database, instead of the server nearest the phone
+const REG = "?forceFunctionRegion=eu-central-1";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // the page language: Arabic (right to left) or British English (left to right), chosen by the reader and kept in this browser
@@ -339,7 +341,7 @@ let siteVisits = null;
 const visitsBtn = () => `<button type="button" class="theme" data-visits aria-label="${L("زوار المواقع", "Website visitors")}" title="${L("زوار المواقع اليوم", "Website visitors today")}">👁 <b data-visits-n>${siteVisits ? siteVisits.reduce((n, r) => n + r.today, 0) : "…"}</b></button>`;
 async function loadVisits() {
   try {
-    const r = await (await fetch(HIT, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ op: "visits", token }) })).json();
+    const r = await (await fetch(HIT + REG, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ op: "visits", token }) })).json();
     if (!r.ok) return;
     siteVisits = r.rows;
     document.querySelectorAll("[data-visits-n]").forEach((el) => (el.textContent = siteVisits.reduce((n, x) => n + x.today, 0)));
@@ -450,7 +452,7 @@ async function api(op, args = {}) {
   try {
     // the appointment reminder's panel has its own small function, with the same sign-in. The session goes in the body as plain text,
     // so the browser sends the request straight away instead of first asking the server's permission
-    r = await fetch(op.startsWith("remind.") || op.startsWith("auth.") || op === "visits.comms" || op === "customers.chat" ? API.replace(/\/api$/, "/remindpanel") : API, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ op, ...enDigits(args), token }) });
+    r = await fetch((op.startsWith("remind.") || op.startsWith("auth.") || op === "visits.comms" || op === "customers.chat" ? API.replace(/\/api$/, "/remindpanel") : API) + REG, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ op, ...enDigits(args), token }) });
   } catch { return { ok: false, error: errEn("تعذر الاتصال. تحقق من الإنترنت وحاول مرة ثانية.") }; }
   if (r.status === 401) { gate(true); return { ok: false, error: errEn("انتهت الجلسة") }; }
   const out = await r.json().catch(() => ({ ok: false, error: L("رد غير مفهوم من الخادم", "The server returned an unexpected response") }));

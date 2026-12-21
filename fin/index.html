@@ -197,6 +197,8 @@ dialog::backdrop{background:rgba(15,61,46,.45)}
 <script>
 "use strict";
 const API = "https://cpnrvasipnjylkbfftjg.supabase.co/functions/v1/fin";
+// every call runs in Frankfurt, next to the database, instead of the server nearest the phone
+const REG = "?forceFunctionRegion=eu-central-1";
 const AUTH = "https://cpnrvasipnjylkbfftjg.supabase.co/functions/v1/remindpanel";
 // who an expense paid and the orders it paid for live with the companion function finx
 const FINX = "https://cpnrvasipnjylkbfftjg.supabase.co/functions/v1/finx";
@@ -224,7 +226,7 @@ try { token = localStorage.getItem("darak_ops_t") || ""; } catch {}
 const enDigits = (v) => (typeof v === "string" ? v.replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[۰-۹]/g, (c) => "۰۱۲۳۴۵۶۷۸۹".indexOf(c)) : Array.isArray(v) ? v.map(enDigits) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enDigits(x)])) : v);
 async function call(url, op, args = {}) {
   let r;
-  try { r = await fetch(url, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ op, ...enDigits(args), token }) }); }
+  try { r = await fetch(url + REG, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ op, ...enDigits(args), token }) }); }
   catch { return { ok: false, error: L("تعذر الاتصال. تحقق من الإنترنت وحاول مرة ثانية.", "Unable to connect. Please check your connection and try again.") }; }
   if (r.status === 401) { gate(!!token); return { ok: false, error: "" }; }
   return r.json().catch(() => ({ ok: false, error: L("رد غير مفهوم من الخادم", "The server returned an unexpected response") }));

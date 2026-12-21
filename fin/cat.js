@@ -4,6 +4,7 @@
 "use strict";
 (() => {
 const API = "https://cpnrvasipnjylkbfftjg.supabase.co/functions/v1/api";
+const REG = "?forceFunctionRegion=eu-central-1";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const EN = (() => { try { return localStorage.getItem("darak_ops_lang") === "en"; } catch { return false; } })();
@@ -44,7 +45,7 @@ async function api(op, args = {}) {
   try { token = localStorage.getItem("darak_ops_t") || ""; } catch { /* no session */ }
   let r;
   try {
-    r = await fetch(op === "customers.chat" ? API.replace(/\/api$/, "/remindpanel") : API, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ op, ...enDigits(args), token }) });
+    r = await fetch((op === "customers.chat" ? API.replace(/\/api$/, "/remindpanel") : API) + REG, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ op, ...enDigits(args), token }) });
   } catch { return { ok: false, error: L("تعذر الاتصال. تحقق من الإنترنت وحاول مرة ثانية.", "Unable to connect. Check the internet and try again.") }; }
   if (r.status === 401) return { ok: false, error: L("انتهت الجلسة. افتح منصة العمليات وسجّل دخول ثم ارجع.", "The session ended. Sign in on the operations page, then come back.") };
   return r.json().catch(() => ({ ok: false, error: L("رد غير مفهوم من الخادم", "The server returned an unexpected response") }));
