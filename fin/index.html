@@ -1162,9 +1162,12 @@ async function visitFin(id) {
   d.innerHTML = `<div class="dlg"><h3>#<bdi class="num">${v.no}</bdi> · ${esc(v.service || "")}</h3><p class="hint">${dayLabel(v.date)} · ${esc(v.customer || "")}${v.subscription ? ` · ${L("من اشتراك", "From a plan")}` : ""}</p>
     <div class="kpis"><div class="kpi"><span>${L("السعر", "Price")}</span><b>${sar(v.price)}</b></div><div class="kpi"><span>${L("المصروف عليها", "Spent on it")}</span><b>${sar(r.spent)}</b></div><div class="kpi ${r.diff < 0 ? "neg" : "pos"}"><span>${L("الفرق", "Difference")}</span><b>${sar(r.diff)}</b></div></div>
     ${v.productCost != null ? `<p class="hint">${L("تكلفة المنتج المسجلة", "Recorded product cost")}: ${sar(v.productCost)}</p>` : ""}
+    ${v.parent ? `<p class="hint">${L("من الطلب", "From order")} <button type="button" class="chip" data-vf="${v.parent.id}">#<bdi class="num">${v.parent.no}</bdi></button></p>` : ""}
+    ${(v.bookings || []).length ? `<div class="hint">${L("الحجوزات المرتبطة", "Linked bookings")}</div><div class="chips" style="margin:6px 0 10px">${v.bookings.map((b) => `<button type="button" class="chip" data-vf="${b.id}">#<bdi class="num">${b.no}</bdi>${b.date ? ` · ${dayLabel(b.date)}` : ""}</button>`).join("")}</div>` : ""}
     ${expTable(r.expenses, false, true)}
     <div class="acts"><button class="btn quiet" id="cl">${L("إغلاق", "Close")}</button></div></div>`;
   $("#cl").onclick = () => d.close();
+  d.querySelectorAll("[data-vf]").forEach((b) => (b.onclick = () => visitFin(b.dataset.vf)));
 }
 
 // ---------- expenses ----------
