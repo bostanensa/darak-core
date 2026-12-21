@@ -1231,8 +1231,8 @@ function editVisit(x, preset) {
     if (other && $("#subBox")) { $("#subBox").hidden = true; f.useSubscription.checked = false; }
   };
   const fillProducts = () => {
-    const list = S.products.filter((p) => p.section_id === f.sectionId.value && (p.brand_id || HOME) === brandNow() && (p.active || p.id === x.productId));
-    f.productId.innerHTML = `<option value="">${L(`بدون`, `None`)}</option>` + list.map((p) => `<option value="${p.id}" ${p.id === x.productId ? "selected" : ""}>${esc(prodName(p))} (${money(p.price)})</option>`).join("");
+    const list = S.products.filter((p) => p.section_id === f.sectionId.value && (p.brand_id || HOME) === brandNow() && (p.active || p.staff_only || p.id === x.productId));
+    f.productId.innerHTML = `<option value="">${L(`بدون`, `None`)}</option>` + list.map((p) => `<option value="${p.id}" ${p.id === x.productId ? "selected" : ""}>${esc(prodName(p))}${Number(p.price) ? ` (${money(p.price)})` : ""}</option>`).join("");
   };
   const loadSlots = async () => {
     const s = secOf(f.sectionId.value);
@@ -1277,7 +1277,7 @@ function editVisit(x, preset) {
     const nb = $("#notifyBox", d); if (nb) { nb.hidden = buy || brandNow() !== HOME; if (buy) f.notify.checked = false; }
     return p;
   };
-  const reprice = () => { const p = qtyShow(); if (p) f.price.value = Math.round(Number(p.price) * Math.max(1, Math.round(Number(f.qty.value)) || 1) * 100) / 100; };
+  const reprice = () => { const p = qtyShow(); if (p && Number(p.price)) f.price.value = Math.round(Number(p.price) * Math.max(1, Math.round(Number(f.qty.value)) || 1) * 100) / 100; };
   f.productId.onchange = () => { const p = qtyShow(); if (p && isNew) reprice(); };
   f.qty.oninput = reprice;
   qtyShow();

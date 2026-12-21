@@ -1241,7 +1241,7 @@ async function linkForm(x, partyId, picked) {
     if (!on.length) { $("#pts").innerHTML = ""; return; }
     const set = on.filter((o) => num(parts[o.id]) != null), free = on.length - set.length;
     const used = set.reduce((t, o) => t + (num(parts[o.id]) || 0), 0);
-    const each = free ? Math.max(0, x.amount - used) / free : 0, left = free ? 0 : x.amount - used;
+    const each = free ? Math.max(0, x.amount - used) / free : 0, left = used > x.amount ? x.amount - used : free ? 0 : x.amount - used;
     const tail = left < -0.004 ? `<span class="err">${L("أكثر من قيمة المصروف بـ", "Over the expense by")} <bdi class="num">${n2(-left)}</bdi></span>` : left > 0.004 ? `${L("الباقي على القسم", "Left with the department")}: <bdi class="num">${n2(left)}</bdi>` : "";
     const ins = [...$("#pts").querySelectorAll("[data-p]")];
     // while typing only the hints change, so the field being typed in stays as it is
@@ -1251,17 +1251,33 @@ async function linkForm(x, partyId, picked) {
   };
   d.innerHTML = `<form class="dlg" id="lkf"><h3>${esc(catName(x.categoryId))} · ${sar(x.amount)}</h3>
     <label class="f"><span>${L("الجهة", "Paid to")}</span><select id="pty"><option value="">—</option>${S.parties.filter((k) => k.active || k.id === partyId).map((k) => `<option value="${k.id}" ${k.id === partyId ? "selected" : ""}>${esc(k.name)}</option>`).join("")}</select></label>
-    <div class="f"><span>${L("الطلبات اللي يغطيها", "Orders it paid for")}</span><div class="chips" id="ords">${skel(2)}</div></div>
+    <div class="f"><span>${L("الطلبات اللي يغطيها", "Orders it paid for")}</span><input id="oqn" inputmode="numeric" placeholder="${L("رقم الطلب", "Order no.")}" style="margin-bottom:8px"><div class="chips" id="ords">${skel(2)}</div></div>
     <div id="pts"></div>
     <p class="err" id="er"></p>
     <div class="acts"><button class="btn" id="sv">${L("حفظ", "Save")}</button><button type="button" class="btn quiet grow" id="cx">${L("إلغاء", "Cancel")}</button></div></form>`;
   d.showModal();
   $("#cx").onclick = () => { d.close(); expView(x); };
   const r = await fx("orders", { sectionId: x.sectionId, date: x.date });
-  rows = [...picked, ...(r.ok ? r.rows : []).filter((o) => !sel.has(o.id))];
-  $("#ords").innerHTML = rows.map((o) => `<button type="button" class="chip" data-o="${o.id}" aria-pressed="${sel.has(o.id)}">${esc(ordLabel(o))}</button>`).join("") || `<span class="hint">${L("ما فيه طلبات منفذة قريبة من تاريخه", "No done orders near its date")}</span>`;
+  const near = r.ok ? r.rows : [];
+  // the picked orders first, then the ones found by number (or those near its date)
+  const drawOrds = (found) => {
+    rows = [...rows.filter((o) => sel.has(o.id)), ...found.filter((o) => !sel.has(o.id))];
+    $("#ords").innerHTML = rows.map((o) => `<button type="button" class="chip" data-o="${o.id}" aria-pressed="${sel.has(o.id)}">${esc(ordLabel(o))}</button>`).join("") || `<span class="hint">${L("ما فيه طلبات", "No orders")}</span>`;
+    drawParts();
+  };
+  drawOrds(near);
+  let qt;
+  $("#oqn").oninput = (e) => {
+    clearTimeout(qt);
+    const v = e.target.value.trim();
+    qt = setTimeout(async () => {
+      if (!v) return drawOrds(near);
+      const f = await fx("orders", { no: v });
+      if ($("#oqn") && $("#oqn").value.trim() === v) drawOrds(f.ok ? f.rows : []);
+    }, 300);
+  };
+  $("#oqn").onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
   $("#ords").onclick = (e) => { const b = e.target.closest("[data-o]"); if (!b) return; sel.has(b.dataset.o) ? sel.delete(b.dataset.o) : sel.add(b.dataset.o); b.setAttribute("aria-pressed", sel.has(b.dataset.o)); drawParts(); };
-  drawParts();
   $("#pts").oninput = (e) => { const i = e.target.closest("[data-p]"); if (!i) return; parts[i.dataset.p] = i.value; drawParts(); };
   $("#lkf").onsubmit = async (e) => {
     e.preventDefault();
