@@ -725,9 +725,9 @@ function drawToday(r, o, cards) {
     </div>
     <div class="rcards"><div id="rbCard"></div><div id="rmCard"></div></div></details>
     ${wait.length ? `<p class="notice">⚠ ${L(`${wait.length === 1 ? "طلب واحد" : wait.length + " طلبات"} بانتظار التأكيد. افتح الطلب وأكّد الدفع أو الاشتراك.`, `${wait.length === 1 ? "One order is" : wait.length + " orders are"} awaiting confirmation. Open the order and confirm the payment or the subscription.`)}</p><div class="list" style="margin-bottom:14px">${wait.map((x) => rowVisit(x).replace('<span class="t">', `<span class="t">${x.date && x.date !== today() ? esc(dayLabel(x.date).split(L("، ", ", ")).pop()) + "<br>" : ""}`)).join("")}</div>` : ""}
-    <div class="chips dsw">${[["today", L("اليوم", "Today")], ["tmr", L("بكرة", "Tomorrow")]].map(([k, t]) => `<button class="chip" data-dcol="${k}" aria-pressed="${S.todayCol === k}">${t} <span class="num cn">${k === "today" ? vs.length : tmr.length}</span></button>`).join("")}</div>
+    <div class="chips dsw">${[["today", L("اليوم", "Today")], ["tmr", L("بكرة", "Tomorrow")]].map(([k, t]) => `<button class="chip" data-dcol="${k}" aria-pressed="${S.todayCol === k}">${t} <span class="num cn">${k === "today" ? live.length : tmr.length}</span></button>`).join("")}</div>
     <div class="dcols">
-      ${col("today", L("زيارات اليوم", "Today's visits"), vs, "", L("لا توجد زيارات اليوم", "No visits today"))}
+      ${col("today", L("زيارات اليوم", "Today's visits"), live, "", L("لا توجد زيارات اليوم", "No visits today"))}
       ${col("tmr", `${L("بكرة", "Tomorrow")} · ${esc(dayLabel(days[0].d).split(L("، ", ", ")).pop())}`, tmr, tmr.length ? `<p class="hint tneed">${todo.length ? "⚠ " + todo.map((x) => `<b class="num">${x[0]}</b> ${x[1]}`).join(" · ") : L("كلها مؤكدة ولها فريق", "All confirmed, each with a team")}</p>` : "", !o ? L("جاري تحميل زيارات بكرة…", "Loading tomorrow's visits…") : o.ok ? L("لا توجد زيارات بكرة", "No visits tomorrow") : L("تعذر تحميل زيارات بكرة. اضغط تحديث.", "Tomorrow's visits did not load. Press Refresh."))}
     </div>
     <div class="day" style="margin-top:18px">${L(`الأيام الجاية (`, `The coming days (`)}${week.length - tmr.length})${o && !o.ok ? L(" · تعذر التحميل", " · unable to load") : ""}</div>
