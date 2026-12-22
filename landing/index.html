@@ -361,7 +361,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:6px 20px}footer a{text-decoration:non
 </div></footer>
 <script>
 // counts this visit and taps on the WhatsApp buttons (no cookie, nothing that names the visitor); only darakcare.com is counted
-(function(){var U='https://cpnrvasipnjylkbfftjg.supabase.co/functions/v1/hit',P=location.pathname.indexOf('/en')===0?'en':'ar';
+(function(){var U='https://cpnrvasipnjylkbfftjg.supabase.co/functions/v1/hit?forceFunctionRegion=eu-central-1',P=location.pathname.indexOf('/en')===0?'en':'ar';
 var q=new URLSearchParams(location.search),r='';try{r=document.referrer?new URL(document.referrer).hostname:''}catch(e){}
 var src=q.get('utm_source')||(r&&r.indexOf('darakcare.com')<0?r:'direct');
 function s(d){d.page=P;d.src=src;var b=JSON.stringify(d);try{if(navigator.sendBeacon&&navigator.sendBeacon(U,new Blob([b],{type:'text/plain'})))return}catch(e){}
