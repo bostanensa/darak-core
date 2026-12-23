@@ -185,6 +185,9 @@ html.locked body{overscroll-behavior:none}
 label{display:block;font-size:14px;color:var(--muted)}
 label input,label select,label textarea{display:block;width:100%;margin-top:4px;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:var(--paper);color:var(--ink)}
 label textarea{min-height:72px;resize:vertical}
+#lkNo,#lkPaySel{display:block;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:var(--paper);color:var(--ink)}
+/* a phone zooms the page in when a field's text is under 16px */
+@media(pointer:coarse){input,select,textarea,label input,label select,label textarea{font-size:16px}}
 .check{display:flex;gap:8px;align-items:center;color:var(--ink)}
 .check input{width:18px;height:18px;margin:0}
 .days{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
@@ -1013,9 +1016,11 @@ const HOME = "darak";
 const brandOf = (id) => S.brands.find((b) => b.id === (id || HOME));
 const otherBrand = (id) => (id && id !== HOME ? brandOf(id)?.name || id : "");
 const manyBrands = () => S.brands.filter((b) => b.active).length > 1;
+// a booking the office saved with nothing that pays for it: no order, no payment, no subscription (since the form allows it)
+const isLoose = (x) => x.source === "manual" && x.kind !== "purchase" && !x.parentId && !x.subscriptionId && !x.paid && !Number(x.price) && x.status !== "cancelled" && String(x.created || "") >= "2026-12-23";
 function rowVisit(x) {
   const s = secOf(x.sectionId);
-  const pay = x.subscriptionId ? `<span class="pill gold">${L(`اشتراك`, `Subscription`)}</span>` : x.paid ? `<span class="pill">${x.source === "payment" ? L(`مدفوع مسبقاً`, `Paid before`) : L(`مدفوع`, `Paid`)}</span>` : x.price ? `<span class="pill wait">${L(`غير مدفوع`, `Unpaid`)}</span>` : "";
+  const pay = x.subscriptionId ? `<span class="pill gold">${L(`اشتراك`, `Subscription`)}</span>` : x.paid ? `<span class="pill">${x.source === "payment" ? L(`مدفوع مسبقاً`, `Paid before`) : L(`مدفوع`, `Paid`)}</span>` : x.price ? `<span class="pill wait">${L(`غير مدفوع`, `Unpaid`)}</span>` : isLoose(x) ? `<span class="pill wait">${L(`غير مربوط`, `Not linked`)}</span>` : "";
   return `<button class="row" data-visit="${x.id}"><span class="t">${esc(time12(x.time))}</span><span class="who">${esc(x.customer)} <span class="num" style="color:var(--muted);font-weight:400">#${x.no}</span></span>
     <span class="end">${otherBrand(x.brandId) ? `<span class="pill off">${esc(otherBrand(x.brandId))}</span>` : ""}${x.parentId ? `<span class="pill off">${L(`من طلب`, `From an order`)}</span>` : ""}${pillOf(x)}${pay}</span><span class="sub">${s ? esc((s.emoji || "") + " " + secName(s)) : L("بدون قسم", "No section")}${x.service ? " · " + esc(svcQ(x)) : ""}${x.district ? " · " + esc(x.district) : ""}${!x.noteSeen ? L(" · ملاحظة جديدة من الفريق", " · New note from the team") : ""}</span></button>`;
 }
@@ -1027,7 +1032,7 @@ const stLabel = (v) => (v.kind === "purchase" && v.status === "done" ? L("اشت
 function viewVisit(x) {
   if (!x) return editVisit(null);
   const s = secOf(x.sectionId), team = S.staff.find((t) => t.id === x.staffId);
-  const pay = x.subscriptionId ? `<span class="pill gold">${L(`اشتراك`, `Subscription`)}</span>` : x.paid ? `<span class="pill">${x.source === "payment" ? L(`مدفوع مسبقاً`, `Paid before`) : L(`مدفوع`, `Paid`)}</span>` : x.price ? `<span class="pill wait">${L(`غير مدفوع`, `Unpaid`)}</span>` : "";
+  const pay = x.subscriptionId ? `<span class="pill gold">${L(`اشتراك`, `Subscription`)}</span>` : x.paid ? `<span class="pill">${x.source === "payment" ? L(`مدفوع مسبقاً`, `Paid before`) : L(`مدفوع`, `Paid`)}</span>` : x.price ? `<span class="pill wait">${L(`غير مدفوع`, `Unpaid`)}</span>` : isLoose(x) ? `<span class="pill wait">${L(`غير مربوط`, `Not linked`)}</span>` : "";
   const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : "");
   const place = [x.nationalAddress, x.district].map((t) => String(t || "").trim()).filter((t, i, a) => t && a.indexOf(t) === i).map(esc).join(" · ");
   const body = `
@@ -1047,8 +1052,9 @@ function viewVisit(x) {
     <div class="full" id="vLinks" hidden></div>
     <details class="vsec full" data-vsec="log" open><summary>${L("🕘 سجل الطلب", "🕘 Order history")}</summary><ul class="steps" id="vSteps"><li class="hint">${L(`جاري التحميل…`, `Loading…`)}</li></ul></details>`;
   const open = !["done", "cancelled"].includes(x.status);
-  const d = openDlg(`${L(`طلب #`, `Order #`)}${x.no}`, body, `<button class="btn" value="edit">${L(`تعديل`, `Edit`)}</button>${!x.parentId && x.kind !== "purchase" && x.status !== "cancelled" ? `<button class="btn quiet" value="book">${L(`+ موعد`, `+ Time`)}</button>` : ""}${x.status === "scheduled" && x.date && x.time && !otherBrand(x.brandId) ? `<button class="btn quiet" value="notify">${L(`إرسال التأكيد للعميل`, `Send confirmation to customer`)}</button>` : ""}${open ? `<button class="btn danger" value="cancel">${L(`إلغاء الطلب`, `Cancel order`)}</button>` : ""}`, async (f, action) => {
+  const d = openDlg(`${L(`طلب #`, `Order #`)}${x.no}`, body, `<button class="btn" value="edit">${L(`تعديل`, `Edit`)}</button>${isLoose(x) ? `<button class="btn quiet" value="link">${L(`ربط`, `Link`)}</button>` : ""}${!x.parentId && !isLoose(x) && x.kind !== "purchase" && x.status !== "cancelled" ? `<button class="btn quiet" value="book">${L(`+ موعد`, `+ Time`)}</button>` : ""}${x.status === "scheduled" && x.date && x.time && !otherBrand(x.brandId) ? `<button class="btn quiet" value="notify">${L(`إرسال التأكيد للعميل`, `Send confirmation to customer`)}</button>` : ""}${open ? `<button class="btn danger" value="cancel">${L(`إلغاء الطلب`, `Cancel order`)}</button>` : ""}`, async (f, action) => {
     if (action === "edit") { setTimeout(() => editVisit(x), 0); return; }
+    if (action === "link") { setTimeout(() => linkVisit(x), 0); return; }
     if (action === "book") { setTimeout(() => editVisit(null, { parentId: x.id, parentNo: x.no, customer: x.customer, phone: x.phone, sectionId: x.sectionId, district: x.district, nationalAddress: x.nationalAddress, map: x.map, service: x.service, brandId: x.brandId, siteNotes: x.siteNotes, date: "", time: "", price: 0, qty: 1, status: "" }), 0); return; }
     if (action === "notify") {
       if (!(await notifyAgainOk(x.id))) return "stay";
@@ -1180,20 +1186,79 @@ function viewVisit(x) {
     api("visits.comms", { id: x.id }).then((c) => { if (c.ok && d.open && $("#vSteps", d)) { comms = c; steps(); } });
   });
 }
+// what a booking is tied to: the kinds as chips, the order's number, the list of payments
+const linkBox = (none) => `<div class="chips" id="lkKind">${[["order", L("طلب", "Order")], ["pay", L("دفعة دخلت", "Payment received")], ["sub", L("اشتراك", "Subscription")], ...(none ? [["", L("بدون ربط", "Not linked")]] : [])].map(([k, t]) => `<button type="button" class="chip" data-lk="${k}" aria-pressed="${none && !k}">${t}</button>`).join("")}</div>
+  <div id="lkOrder" hidden style="margin-top:8px"><input id="lkNo" inputmode="numeric" class="num" style="width:100%" placeholder="${L("رقم الطلب", "Order no.")}" aria-label="${L("رقم الطلب", "Order no.")}"><div class="hint" id="lkFound" style="margin-top:6px"></div></div>
+  <div id="lkPay" hidden style="margin-top:8px"><select id="lkPaySel" style="width:100%;max-width:100%" aria-label="${L("الدفعة", "Payment")}"><option value="">…</option></select></div>`;
+function linkPicker(d, link, on) {
+  const found = (o) => { $("#lkFound", d).textContent = `#${o.no} · ${o.customer || ""}${o.service ? " · " + svcQ(o) : ""}`; $("#lkNo", d).value = o.no; };
+  const show = (k) => {
+    link.kind = k; $(".err", d).textContent = "";
+    d.querySelectorAll("[data-lk]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.lk === k));
+    $("#lkOrder", d).hidden = k !== "order"; $("#lkPay", d).hidden = k !== "pay";
+  };
+  const pick = (k) => {
+    link.touched = true;
+    show(k);
+    if (k === "order" && !link.order) $("#lkNo", d).focus();
+    if (k === "pay" && $("#lkPaySel", d).options.length < 2) api("payments.open").then((r) => {
+      if (!r.ok || !d.open || !$("#lkPaySel", d)) return;
+      const src = { salla: L("سلة", "Salla"), manual: L("يدوي", "Manual") };
+      $("#lkPaySel", d).innerHTML = `<option value="">${r.rows.length ? L("اختر الدفعة", "Pick the payment") : L("ما فيه دفعات بدون طلب", "No payments without an order")}</option>` + r.rows.map((p) => `<option value="${p.id}">${esc(dayLabel(p.date))} · ${esc(money(p.amount))}${p.customer ? " · " + esc(p.customer) : ""} · ${esc(src[p.source] || p.source)}${p.ref ? " " + esc(p.ref) : ""}</option>`).join("");
+      S.openPays = r.rows;
+    });
+    on.pick?.(k);
+  };
+  $("#lkKind", d).onclick = (e) => { const b = e.target.closest("[data-lk]"); if (b) pick(b.dataset.lk); };
+  $("#lkPaySel", d).onchange = (e) => { link.pay = e.target.value; const p = (S.openPays || []).find((q) => q.id === link.pay); if (p) on.pay?.(p); };
+  let lt;
+  $("#lkNo", d).oninput = (e) => {
+    clearTimeout(lt);
+    link.touched = true;
+    const n = Number(enDigits(e.target.value).replace(/\D/g, ""));
+    link.order = null; $("#lkFound", d).textContent = "";
+    if (!n) return;
+    lt = setTimeout(async () => {
+      const r = await allOrders();
+      if (!r.ok || !d.open || !$("#lkFound", d)) return;
+      const o = r.visits.find((v) => v.no === n && v.status !== "cancelled" && v.id !== on.self);
+      const root = o && o.parentId ? r.visits.find((v) => v.id === o.parentId) || o : o;
+      if (!root || root.kind === "purchase") { $("#lkFound", d).textContent = L("ما لقيت طلب بهالرقم", "No order with that number"); return; }
+      link.order = root;
+      found(root);
+      on.order?.(root);
+    }, 300);
+  };
+  return { show, found };
+}
+// a booking that was saved without a tie is tied here
+function linkVisit(x) {
+  const link = { kind: "", order: null, pay: "", touched: false };
+  const d = openDlg(`${L("ربط الحجز #", "Link booking #")}${x.no}`, `<div class="full">${linkBox(false)}</div>`, `<button class="btn" value="save">${L("حفظ", "Save")}</button>`, async () => {
+    const q = { id: x.id };
+    if (link.kind === "order") { if (!link.order) return { ok: false, error: L("اكتب رقم طلب موجود", "Enter an existing order number") }; q.parentId = link.order.id; }
+    else if (link.kind === "pay") { if (!link.pay) return { ok: false, error: L("اختر الدفعة", "Pick the payment") }; q.paymentId = link.pay; }
+    else if (link.kind === "sub") q.subscription = true;
+    else return { ok: false, error: L("اختر طلب أو دفعة أو اشتراك", "Pick an order, a payment or a subscription") };
+    const r = await px("booking.link", q);
+    if (r.ok) { S.allOrd = null; toast(L("انربط الحجز", "Booking linked")); render(); }
+    return r;
+  });
+  linkPicker(d, link, { self: x.id });
+}
 function editVisit(x, preset) {
   const isNew = !x;
   x = x || preset || { sectionId: S.sections.find((s) => s.active && s.has_slots)?.id || "", date: "", time: "", price: 0, qty: 1, status: "" };
   const ticket = isNew && x.mode === "order", child = isNew && !!x.parentId, book = isNew && !ticket && !child;
-  // a new booking is tied to what pays for it: an order on the platform, a payment that came in, or the customer's subscription
-  const link = { kind: "", order: null, pay: "" };
+  // a new booking is tied to what pays for it: an order, a payment that came in, or the customer's subscription. The form picks the
+  // customer's order or subscription by itself; with none the booking is saved and marked, and tied later.
+  const link = { kind: "", order: null, pay: "", touched: false };
   const secOpts = S.sections.filter((s) => s.active || s.id === x.sectionId).map((s) => `<option value="${s.id}" ${s.id === x.sectionId ? "selected" : ""}>${esc(secName(s))}</option>`).join("");
   const body = `
-    ${book ? `<div class="full"><div class="chips" id="lkKind">${[["order", L("طلب", "Order")], ["pay", L("دفعة دخلت", "Payment received")], ["sub", L("اشتراك", "Subscription")]].map(([k, t]) => `<button type="button" class="chip" data-lk="${k}" aria-pressed="false">${t}</button>`).join("")}</div>
-      <div id="lkOrder" hidden style="margin-top:8px"><input id="lkNo" inputmode="numeric" class="num" style="width:100%" placeholder="${L("رقم الطلب", "Order no.")}"><div class="hint" id="lkFound" style="margin-top:6px"></div></div>
-      <div id="lkPay" hidden style="margin-top:8px"><select id="lkPaySel" style="width:100%;max-width:100%"><option value="">…</option></select></div></div>` : ""}
     <label>${L(`جوال العميل`, `Customer mobile`)}<input name="phone" inputmode="tel" class="num" value="${esc(localPhone(x.phone))}" placeholder="05XXXXXXXX"></label>
     <label>${L(`اسم العميل`, `Customer name`)}<input name="customer" value="${esc(x.customer || "")}"></label>
     <div class="full hint" id="custInfo" hidden></div>
+    ${book ? `<div class="full">${linkBox(true)}</div>` : ""}
     ${!child && (manyBrands() || otherBrand(x.brandId)) ? `<label class="full">${L(`البراند`, `Brand`)}<select name="brandId">${S.brands.filter((b) => b.active || b.id === (x.brandId || HOME)).map((b) => `<option value="${b.id}" ${b.id === (x.brandId || HOME) ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label>` : ""}
     <label>${L(`القسم`, `Section`)}<select name="sectionId">${secOpts}</select></label>
     <label ${child || book ? "hidden" : ""}>${L(`المنتج`, `Product`)}<select name="productId"></select></label>
@@ -1237,12 +1302,13 @@ function editVisit(x, preset) {
       if (link.kind === "order") { if (!link.order) return { ok: false, error: L("اكتب رقم طلب موجود", "Enter an existing order number") }; extra = { mode: "booking", parentId: link.order.id, nationalAddress: link.order.nationalAddress || "" }; }
       else if (link.kind === "pay") { if (!link.pay) return { ok: false, error: L("اختر الدفعة", "Pick the payment") }; extra = { mode: "booking", paymentId: link.pay }; }
       else if (link.kind === "sub") { if (!f.useSubscription) return { ok: false, error: L("العميل ما عنده اشتراك ساري برصيد", "The customer has no running subscription with visits left") }; extra = { mode: "booking" }; }
-      else return { ok: false, error: L("اربط الحجز بطلب أو دفعة أو اشتراك", "Tie the booking to an order, a payment or a subscription") };
+      else extra = { status: f.date && f.time ? "scheduled" : "new" };
       f.price = 0; f.paid = false; f.orderNo = "";
       if (link.kind !== "sub") f.useSubscription = false;
     }
     const r = await api("visits.save", { visit: { ...f, id: x.id, service, ...extra } });
     if (r.ok) {
+      S.allOrd = null;
       render();
       if (r.warn) alert(r.warn);
       else if (r.notify && !r.notify.sent) { alert(L("تم حفظ الطلب، لكن تأكيد الموعد لم يُرسل للعميل.\n", "The order has been saved, but the booking confirmation was not sent to the customer.\n") + r.notify.why); }
@@ -1291,7 +1357,33 @@ function editVisit(x, preset) {
     }
     if (r.sub && brandNow() === HOME && !ticket && !child && !S.products.find((q) => q.id === f.productId.value)?.grants_plan) { box.hidden = false; f.useSubscription.checked = true; $("#subText").textContent = L(`خصم من اشتراك ${PLAN[r.sub.plan]} (المتبقي ${r.sub.visits_total - r.sub.visits_used} من ${r.sub.visits_total})`, `Deduct from the ${PLAN[r.sub.plan]} subscription (${r.sub.visits_total - r.sub.visits_used} of ${r.sub.visits_total} visits remaining)`); }
     else { box.hidden = true; f.useSubscription.checked = false; }
+    if (book) { link.sub = !box.hidden; if (!link.touched) await autoLink(); if (link.kind !== "sub") box.hidden = true; }
   };
+  // the customer's own order that still waits for a time in this section (only when there is exactly one), else the subscription
+  const autoLink = async () => {
+    const ph = enDigits(f.phone.value).replace(/\D/g, "").slice(-9), sec = f.sectionId.value;
+    let o = null;
+    if (ph.length === 9) {
+      const r = await allOrders();
+      if (!d.open || link.touched) return;
+      const c = r.ok ? r.visits.filter((v) => !v.parentId && !isLoose(v) && v.kind !== "purchase" && !v.date && ["new", "awaiting_payment", "scheduled"].includes(v.status) && v.sectionId === sec && (v.brandId || HOME) === brandNow() && !v.subscriptionId
+        && String(v.phone || "").replace(/\D/g, "").slice(-9) === ph && !r.visits.some((k) => k.parentId === v.id && k.status !== "cancelled")) : [];
+      if (c.length === 1) o = c[0];
+    }
+    link.order = o;
+    picker.show(o ? "order" : link.sub ? "sub" : "");
+    if (o) picker.found(o);
+  };
+  let picker = null;
+  if (book) picker = linkPicker(d, link, {
+    pick: (k) => { const box = $("#subBox", d); if (box) box.hidden = k !== "sub" || !link.sub; f.useSubscription.checked = k === "sub" && !!link.sub; if (k === "sub") checkSub(); },
+    order: (root) => {
+      f.customer.value = root.customer || ""; f.phone.value = localPhone(root.phone);
+      if (root.sectionId && secOf(root.sectionId)) { f.sectionId.value = root.sectionId; fillProducts(); qtyShow(); loadSlots(); }
+      if (root.district) f.district.value = root.district; if (root.map && f.map) f.map.value = root.map;
+    },
+    pay: (p) => { if (p.phone && !f.phone.value) { f.phone.value = localPhone(p.phone); checkSub(); } if (p.customer && !f.customer.value) f.customer.value = p.customer; },
+  });
   fillProducts(); loadSlots(); brandLock();
   if (f.brandId) f.brandId.onchange = () => { fillProducts(); brandLock(); checkSub(); };
   f.sectionId.onchange = () => { fillProducts(); qtyShow(); loadSlots(); checkSub(); };
@@ -1317,46 +1409,6 @@ function editVisit(x, preset) {
   let seek = 0;
   f.phone.oninput = () => { clearTimeout(seek); if (enDigits(f.phone.value).replace(/\D/g, "").length >= 9) seek = setTimeout(checkSub, 400); };
   if (!isNew || f.phone.value) checkSub();
-  if (book) {
-    const pick = (k) => {
-      link.kind = k;
-      d.querySelectorAll("[data-lk]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.lk === k));
-      $("#lkOrder", d).hidden = k !== "order"; $("#lkPay", d).hidden = k !== "pay";
-      if (k === "order") $("#lkNo", d).focus();
-      if (k === "pay" && $("#lkPaySel", d).options.length < 2) api("payments.open").then((r) => {
-        if (!r.ok || !d.open) return;
-        const src = { salla: L("سلة", "Salla"), manual: L("يدوي", "Manual") };
-        $("#lkPaySel", d).innerHTML = `<option value="">${r.rows.length ? L("اختر الدفعة", "Pick the payment") : L("ما فيه دفعات بدون طلب", "No payments without an order")}</option>` + r.rows.map((p) => `<option value="${p.id}">${esc(dayLabel(p.date))} · ${esc(money(p.amount))}${p.customer ? " · " + esc(p.customer) : ""} · ${esc(src[p.source] || p.source)}${p.ref ? " " + esc(p.ref) : ""}</option>`).join("");
-        S.openPays = r.rows;
-      });
-      if (k === "sub") checkSub();
-    };
-    $("#lkKind", d).onclick = (e) => { const b = e.target.closest("[data-lk]"); if (b) pick(b.dataset.lk); };
-    $("#lkPaySel", d).onchange = (e) => {
-      link.pay = e.target.value;
-      const p = (S.openPays || []).find((q) => q.id === link.pay);
-      if (p) { if (p.phone && !f.phone.value) { f.phone.value = localPhone(p.phone); checkSub(); } if (p.customer && !f.customer.value) f.customer.value = p.customer; }
-    };
-    let lt;
-    $("#lkNo", d).oninput = (e) => {
-      clearTimeout(lt);
-      const n = Number(enDigits(e.target.value).replace(/\D/g, ""));
-      link.order = null; $("#lkFound", d).textContent = "";
-      if (!n) return;
-      lt = setTimeout(async () => {
-        const r = await allOrders();
-        if (!r.ok || !d.open) return;
-        const o = r.visits.find((v) => v.no === n && v.status !== "cancelled");
-        const root = o && o.parentId ? r.visits.find((v) => v.id === o.parentId) || o : o;
-        if (!root) { $("#lkFound", d).textContent = L("ما لقيت طلب بهالرقم", "No order with that number"); return; }
-        link.order = root;
-        $("#lkFound", d).textContent = `#${root.no} · ${root.customer || ""}${root.service ? " · " + svcQ(root) : ""}`;
-        f.customer.value = root.customer || ""; f.phone.value = localPhone(root.phone);
-        if (root.sectionId && secOf(root.sectionId)) { f.sectionId.value = root.sectionId; fillProducts(); qtyShow(); loadSlots(); }
-        if (root.district) f.district.value = root.district; if (root.map && f.map) f.map.value = root.map;
-      }, 300);
-    };
-  }
   $("#slots").onclick = (e) => { const b = e.target.closest("[data-t]"); if (b) { f.time.value = b.dataset.t; loadSlots(); } };
 }
 
