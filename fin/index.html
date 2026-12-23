@@ -1489,11 +1489,13 @@ const brandShare = (brands, what = "both") => Object.entries(brands || {}).filte
 const incTable = (rows, sub = false) => tbl([
   [L("التاريخ", "Date"), (x) => dayLabel(x.date)],
   ...(sub ? [[L("الفرعي", "Sub-source"), (x) => `<i class="sw" style="background:${catColor(x.categoryId || "-")}"></i> ${esc(x.categoryId ? catName(x.categoryId) : L("بدون بند", "No category"))}`]] : []),
-  [L("العميل", "Customer"), (x) => `${esc(x.customer) || "—"}${x.visitId ? ` <span class="pill sky">${L("طلب", "Order")} ↗</span>` : ""}`],
+  // the order's number (the same one its booking carries), with the store's own number under it
+  [L("الطلب", "Order"), (x) => `<bdi class="num">#${x.no}</bdi>${x.source === "salla" && x.ref ? `<div class="hint">${L("سلة", "Salla")} <bdi class="num">${esc(x.ref)}</bdi></div>` : ""}`],
+  [L("العميل", "Customer"), (x) => `${esc(x.customer) || "—"}${x.visitId ? ` <span class="pill sky">${L("حجز", "Booking")} ↗</span>` : ""}`],
   [L("البيان", "Details"), (x) => clip(x.note) || "—", 0, "wr"],
   [L("المصدر", "Source"), (x) => `<span class="pill ${x.source === "manual" ? "off" : "sky"}">${SRC[x.source]?.() || x.source}</span>${x.status === "refunded" ? ` <span class="pill bad">${L("مسترجع", "Refunded")}</span>` : ""}`, 0, "hm"],
   [L("المبلغ", "Amount"), (x) => n2(x.amount), 1],
-  [L("الرقم", "No."), (x) => (x.ref ? `<bdi class="num">${esc(x.ref)}</bdi>` : "—"), 0, "hm"],
+  
 ], rows, (x) => `data-inc="${x.id}"`);
 // manual income opens its form; income from an order or the store tied to an order opens that order in operations
 function incOpen(id) {

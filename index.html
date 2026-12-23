@@ -185,7 +185,10 @@ html.locked body{overscroll-behavior:none}
 label{display:block;font-size:14px;color:var(--muted)}
 label input,label select,label textarea{display:block;width:100%;margin-top:4px;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:var(--paper);color:var(--ink)}
 label textarea{min-height:72px;resize:vertical}
-#lkOrdSel,#lkPaySel{display:block;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:var(--paper);color:var(--ink)}
+.nobook{border:1px solid var(--warn);border-radius:var(--r);background:var(--warn-soft);padding:12px 14px;margin:0 0 14px}.nb{display:flex;align-items:center;gap:8px;background:var(--paper);border-radius:9px;padding:7px 10px;margin-top:8px}.nb>span{flex:1;min-width:0}.nb .btn{padding:6px 13px}
+#lkOrdSel{display:block;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:var(--paper);color:var(--ink)}
+/* an iPhone draws a date or time field at its own width */
+label input[type="date"],label input[type="time"]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;min-height:44px;box-sizing:border-box}
 /* a phone zooms the page in when a field's text is under 16px */
 @media(pointer:coarse){input,select,textarea,label input,label select,label textarea{font-size:16px}}
 .check{display:flex;gap:8px;align-items:center;color:var(--ink)}
@@ -593,7 +596,7 @@ function pulseDraw() { const i = $(".brand i"); if (i) i.innerHTML = L("منصة
 // ---------- shell ----------
 // the main lists, each with its parts
 const NAVG = [["today", L("اليوم", "Today"), ["today"]], ["book", L("الحجز", "Bookings"), ["orders", "cal", "sections"]], ["team", L("الفريق", "Team"), ["team", "exec"]], ["more", L("المزيد", "More"), ["faq"]]];
-const SUBL = { orders: L("الطلبات", "Orders"), cal: L("التقويم", "Calendar"), sections: L("الأقسام والمواعيد", "Sections and schedules"), team: L("الفرق والأعضاء", "Teams and members"), exec: L("سجل التنفيذ", "Service log"), faq: L("الردود الجاهزة", "Saved replies") };
+const SUBL = { orders: L("الحجوزات", "Bookings"), cal: L("التقويم", "Calendar"), sections: L("الأقسام والمواعيد", "Sections and schedules"), team: L("الفرق والأعضاء", "Teams and members"), exec: L("سجل التنفيذ", "Service log"), faq: L("الردود الجاهزة", "Saved replies") };
 const grpOf = (t) => NAVG.find((g) => g[2].includes(t)) || NAVG[0];
 function shell() {
   $("#app").innerHTML = `<header class="top"><div class="brand"><b>${L(`دارك`, `Darak`)}</b><span>${L(`لراحة بالك وأكثر`, `Peace of mind, and more`)}</span><i>${L(`منصة العمليات`, `Operations platform`)}${pulseText()}</i>${visitsBtn()}${themeBtn()}${langBtn()}</div>
@@ -622,7 +625,7 @@ const BOOT_KEY = "darak_ops_boot";
 const VIEW_KEY = "darak_ops_view";
 function keptView(k) { try { return JSON.parse(localStorage.getItem(VIEW_KEY) || "{}")[k] ?? null; } catch { return null; } }
 function keepView(k, data) { try { const c = JSON.parse(localStorage.getItem(VIEW_KEY) || "{}"); c[k] = data; localStorage.setItem(VIEW_KEY, JSON.stringify(c)); } catch {} }
-const bootOf = (r) => ({ sections: r.sections || [], products: r.products || [], brands: r.brands || [], staff: r.staff || [], members: r.members || [], settings: r.settings || {} });
+const bootOf = (r) => ({ sections: r.sections || [], products: r.products || [], brands: r.brands || [], staff: r.staff || [], members: r.members || [], settings: r.settings || {}, fin: r.fin === true });
 function keptBoot() {
   try { const c = JSON.parse(localStorage.getItem(BOOT_KEY) || "null"); return c && Array.isArray(c.sections) && Array.isArray(c.products) ? bootOf(c) : null; } catch { return null; }
 }
@@ -715,7 +718,7 @@ function drawToday(r, o, cards) {
   const parts = (list) => VISIT_GROUPS.map((g) => [g.name, inGroup(list, g)]).filter((x) => x[1]).map((x) => `${x[0]} ${x[1]}`).join(" · ");
   // tomorrow next to today; what still needs doing before tomorrow sits over its list
   const tmr = days[0].list.slice().sort((a, b) => ((a.time || "") > (b.time || "") ? 1 : -1));
-  const noConf = tmr.filter((x) => x.status === "new" || x.status === "awaiting_payment").length, unpaid = tmr.filter((x) => !x.subscriptionId && !x.paid && x.price).length, noTeam = tmr.filter((x) => !x.staffId).length;
+  const noConf = tmr.filter((x) => x.status === "new" || x.status === "awaiting_payment").length, unpaid = tmr.filter((x) => x.owes).length, noTeam = tmr.filter((x) => !x.staffId).length;
   const todo = [[noConf, L("غير مؤكدة", "not confirmed")], [unpaid, L("غير مدفوعة", "unpaid")], [noTeam, L("بدون فريق", "no team")]].filter((x) => x[0]);
   const col = (k, title, list, extra, empty) => `<div data-col="${k}" class="${S.todayCol === k ? "on" : ""}"><div class="day">${title} (${list.length})</div>${extra}<div class="list cards">${list.length ? list.map(rowVisit).join("") : `<div class="empty"><b>${empty}</b></div>`}</div></div>`;
   const doneN = live.filter((x) => x.status === "done").length;
@@ -924,14 +927,15 @@ function addSlot(d) {
 // ---------- orders ----------
 async function viewOrders() {
   const v = $("#view");
-  v.innerHTML = `<div class="bar"><h2>${L(`الطلبات`, `Orders`)}</h2><div class="chips">${[["open", L("المفتوحة", "Open")], ["closed", L("المنتهية والملغاة", "Completed and cancelled")], ["unpaid", L("غير المدفوعة", "Unpaid")]].map(([k, t]) => `<button class="chip" data-scope="${k}" aria-pressed="${S.scope === k}">${t}</button>`).join("")}</div><button class="btn" id="add">${L(`طلب جديد`, `New order`)}</button></div><div class="cfind" style="grid-template-columns:1fr"><label><input id="oq" type="search" inputmode="search" autocomplete="off" placeholder="${L("ابحث برقم الطلب أو اسم العميل أو آخر أرقام الجوال أو الخدمة أو الحي", "Search by order number, customer, last digits of the mobile, service or district")}" value="${esc(S.oq || "")}"></label></div><div id="list"><div class="empty">${L(`جاري التحميل…`, `Loading…`)}</div></div>`;
+  v.innerHTML = `<div class="bar"><h2>${L(`الحجوزات`, `Bookings`)}</h2><div class="chips">${[["open", L("المفتوحة", "Open")], ["closed", L("المنتهية والملغاة", "Completed and cancelled")], ["unpaid", L("غير المدفوعة", "Unpaid")]].map(([k, t]) => `<button class="chip" data-scope="${k}" aria-pressed="${S.scope === k}">${t}</button>`).join("")}</div><button class="btn" id="add">${L(`حجز جديد`, `New booking`)}</button></div><div class="cfind" style="grid-template-columns:1fr"><label><input id="oq" type="search" inputmode="search" autocomplete="off" placeholder="${L("ابحث برقم الطلب أو اسم العميل أو آخر أرقام الجوال أو الخدمة أو الحي", "Search by order number, customer, last digits of the mobile, service or district")}" value="${esc(S.oq || "")}"></label></div><div id="noBook"></div><div id="list"><div class="empty">${L(`جاري التحميل…`, `Loading…`)}</div></div>`;
   v.onclick = (e) => {
     const c = e.target.closest("[data-scope]");
     if (c) { S.scope = c.dataset.scope; S.oq = ""; return viewOrders(); }
     const r = e.target.closest("[data-visit]");
     if (r) return viewVisit(S.visits.find((x) => x.id === r.dataset.visit));
-    if (e.target.id === "add") return editVisit(null, { mode: "order", sectionId: S.sections.find((s) => s.active)?.id || "", date: "", time: "", price: 0, qty: 1, status: "" });
+    if (e.target.id === "add") return editVisit(null);
   };
+  if (S.scope === "open" && !(S.oq || "").trim()) waitingOrders();
   // the search looks through every order, open and closed; typing narrows as you go, Enter on a single result opens it
   let qt = null;
   $("#oq").oninput = (e) => { S.oq = e.target.value; clearTimeout(qt); qt = setTimeout(() => searchOrders(false), 250); };
@@ -942,8 +946,28 @@ async function viewOrders() {
   const r = scope === "closed" ? await closedOrders() : scope === "unpaid" ? await unpaidOrders() : await api("visits.list", { scope });
   if (S.tab !== "orders" || S.scope !== scope || !$("#list")) return;
   if (!r.ok) { if (!kept) $("#list").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  if (scope === "open") r.visits = r.visits.filter((v) => !(v.kind === "purchase" && v.owes));
   keepView("orders:" + scope, r.visits);
   drawOrders(r.visits);
+}
+// orders that came in through finance and have no booking: book one, or say it needs none
+async function waitingOrders() {
+  const draw = () => {
+    const box = $("#noBook"), xs = (S.openPays || []).filter((p) => p.waiting);
+    if (!box || S.tab !== "orders" || S.scope !== "open") return;
+    box.innerHTML = xs.length ? `<div class="nobook"><b>${L("طلبات بدون حجز", "Orders without a booking")} <span class="num">${xs.length}</span></b>${xs.slice(0, 20).map((p) => `<div class="nb"><span><b>#<span class="num">${p.no}</span></b> ${esc([p.customer, p.what].filter(Boolean).join(" · "))}</span><button class="btn" data-nb="${p.id}">${L("احجز", "Book")}</button><button class="btn quiet" data-ns="${p.id}" title="${L("ما يحتاج حجز", "Needs no booking")}" aria-label="${L("ما يحتاج حجز", "Needs no booking")}">✕</button></div>`).join("")}</div>` : "";
+    box.onclick = async (e) => {
+      const b = e.target.closest("[data-nb]"), n = e.target.closest("[data-ns]");
+      if (b) return editVisit(null, { sectionId: "", date: "", time: "", price: 0, qty: 1, status: "", take: S.openPays.find((p) => p.id === b.dataset.nb) });
+      if (!n || !confirm(L("هذا الطلب ما يحتاج حجز؟", "Does this order need no booking?"))) return;
+      const q = await api("payments.skip", { id: n.dataset.ns });
+      if (!q.ok) return toast(q.error);
+      S.openPays = S.openPays.filter((p) => p.id !== n.dataset.ns); draw();
+    };
+  };
+  draw();
+  const r = await api("payments.open");
+  if (r.ok) { S.openPays = r.rows; draw(); }
 }
 // every order for the search, read once and kept five minutes
 async function allOrders() {
@@ -974,7 +998,7 @@ async function searchOrders(open) {
   const shown = exact.length ? [...exact, ...hits.filter((x) => !exact.includes(x))] : hits;
   S.visits = [...S.visits.filter((x) => !shown.some((y) => y.id === x.id)), ...shown];
   if (open && (exact.length === 1 || shown.length === 1)) return viewVisit(exact[0] || shown[0]);
-  $("#list").innerHTML = `<div class="day">${L(`نتائج البحث (${shown.length})`, `Results (${shown.length})`)}</div>` + (shown.length ? `<div class="list cards">${shown.slice(0, 60).map((x) => rowVisit(x).replace('<span class="t">', `<span class="t">${x.date ? esc(dayLabel(x.date).split(L("، ", ", ")).pop()) + "<br>" : ""}`)).join("")}</div>${shown.length > 60 ? `<p class="hint">${L("أول 60 نتيجة. زد كلمات البحث.", "The first 60 results. Add more to the search.")}</p>` : ""}` : `<div class="empty"><b>${L("ما فيه طلب يطابق البحث", "No order matches")}</b></div>`);
+  $("#list").innerHTML = `<div class="day">${L(`نتائج البحث (${shown.length})`, `Results (${shown.length})`)}</div>` + (shown.length ? `<div class="list cards">${shown.slice(0, 60).map((x) => rowVisit(x).replace('<span class="t">', `<span class="t">${x.date ? esc(dayLabel(x.date).split(L("، ", ", ")).pop()) + "<br>" : ""}`)).join("")}</div>${shown.length > 60 ? `<p class="hint">${L("أول 60 نتيجة. زد كلمات البحث.", "The first 60 results. Add more to the search.")}</p>` : ""}` : `<div class="empty"><b>${L("ما فيه حجز يطابق البحث", "No booking matches")}</b></div>`);
 }
 // every completed or cancelled order, the old history included: the latest closed ones (purchases have no date) plus each
 // two months since the first order, read in one round trip per six calls; newest first
@@ -999,14 +1023,14 @@ async function unpaidOrders() {
   if (!o.ok) return o;
   if (!c.ok) return c;
   const d = (v) => v.date || String(v.updated || "").slice(0, 10);
-  const visits = [...o.visits, ...c.visits].filter((v) => v.status !== "cancelled" && !v.subscriptionId && !v.paid && v.price)
+  const visits = [...o.visits, ...c.visits].filter((v) => v.status !== "cancelled" && v.owes)
     .sort((a, b) => (d(b) > d(a) ? 1 : d(b) < d(a) ? -1 : (b.time || "") > (a.time || "") ? 1 : -1));
   return { ok: true, visits };
 }
 function drawOrders(visits) {
   const r = { visits };
   S.visits = r.visits;
-  if (!r.visits.length) return ($("#list").innerHTML = `<div class="list"><div class="empty"><b>${S.scope === "open" ? L("لا توجد طلبات مفتوحة", "No open orders") : S.scope === "unpaid" ? L("كل الطلبات مدفوعة", "Every order is paid") : L("لا توجد طلبات منتهية", "No completed orders")}</b>${S.scope === "open" ? L("الطلب الجديد من الواتساب يظهر هنا، أو أضف طلباً يدوياً من «طلب جديد».", "New orders from WhatsApp appear here. You can also add one manually via “New order”.") : ""}</div></div>`);
+  if (!r.visits.length) return ($("#list").innerHTML = `<div class="list"><div class="empty"><b>${S.scope === "open" ? L("لا توجد حجوزات مفتوحة", "No open bookings") : S.scope === "unpaid" ? L("كل الحجوزات مدفوعة", "Every booking is paid") : L("لا توجد حجوزات منتهية", "No completed bookings")}</b>${S.scope === "open" ? L("الحجز الجديد من الواتساب يظهر هنا، أو أضفه من «حجز جديد».", "New WhatsApp bookings appear here. You can also add one from “New booking”.") : ""}</div></div>`);
   const groups = new Map();
   for (const x of r.visits) { const k = S.scope === "open" ? x.date : x.date || x.updated.slice(0, 10); (groups.get(k) || groups.set(k, []).get(k)).push(x); }
   $("#list").innerHTML = [...groups].map(([d, xs]) => `<div class="day">${esc(dayLabel(d))}</div><div class="list cards">${xs.map(rowVisit).join("")}</div>`).join("");
@@ -1016,43 +1040,44 @@ const HOME = "darak";
 const brandOf = (id) => S.brands.find((b) => b.id === (id || HOME));
 const otherBrand = (id) => (id && id !== HOME ? brandOf(id)?.name || id : "");
 const manyBrands = () => S.brands.filter((b) => b.active).length > 1;
-// a booking the office saved with nothing that pays for it: no order, no payment, no subscription (since the form allows it)
-const isLoose = (x) => x.source === "manual" && x.kind !== "purchase" && !x.parentId && !x.subscriptionId && !x.paid && !Number(x.price) && x.status !== "cancelled" && String(x.created || "") >= "2026-12-23";
+// a booking the office saved with nothing that pays for it: no order, no subscription, nothing due (marked by the server)
+const isLoose = (x) => !!x.unlinked;
 function rowVisit(x) {
   const s = secOf(x.sectionId);
-  const pay = x.subscriptionId ? `<span class="pill gold">${L(`اشتراك`, `Subscription`)}</span>` : x.paid ? `<span class="pill">${x.source === "payment" ? L(`مدفوع مسبقاً`, `Paid before`) : L(`مدفوع`, `Paid`)}</span>` : x.price ? `<span class="pill wait">${L(`غير مدفوع`, `Unpaid`)}</span>` : isLoose(x) ? `<span class="pill wait">${L(`غير مربوط`, `Not linked`)}</span>` : "";
+  const pay = x.subscriptionId ? `<span class="pill gold">${L(`اشتراك`, `Subscription`)}</span>` : x.paid ? `<span class="pill">${x.source === "payment" ? L(`مدفوع مسبقاً`, `Paid before`) : L(`مدفوع`, `Paid`)}</span>` : x.owes ? `<span class="pill wait">${L(`غير مدفوع`, `Unpaid`)}</span>` : isLoose(x) ? `<span class="pill wait">${L(`غير مربوط`, `Not linked`)}</span>` : "";
   return `<button class="row" data-visit="${x.id}"><span class="t">${esc(time12(x.time))}</span><span class="who">${esc(x.customer)} <span class="num" style="color:var(--muted);font-weight:400">#${x.no}</span></span>
     <span class="end">${otherBrand(x.brandId) ? `<span class="pill off">${esc(otherBrand(x.brandId))}</span>` : ""}${x.parentId ? `<span class="pill off">${L(`من طلب`, `From an order`)}</span>` : ""}${pillOf(x)}${pay}</span><span class="sub">${s ? esc((s.emoji || "") + " " + secName(s)) : L("بدون قسم", "No section")}${x.service ? " · " + esc(svcQ(x)) : ""}${x.district ? " · " + esc(x.district) : ""}${!x.noteSeen ? L(" · ملاحظة جديدة من الفريق", " · New note from the team") : ""}</span></button>`;
 }
 // an order's page: what the team sent first (note and photos), then the order, then its history. Changes are made from «تعديل».
 const BY = { whatsapp: L("العميل (واتساب)", "Customer (WhatsApp)"), manual: L("المكتب", "Office"), payment: L("من دفعة دخلت قبل الطلب", "From a payment received before the order"), "تفعيل الاشتراك": L("تفعيل الاشتراك", "Subscription activated") };
-const STEP = { ...STATUS, created: L("أُنشئ الطلب", "Order created") };
+const STEP = { ...STATUS, created: L("أُنشئ الحجز", "Booking created") };
 // an order's status in words: a purchase that opened its subscription reads "subscription active"
 const stLabel = (v) => (v.kind === "purchase" && v.status === "done" ? L("اشتراك مفعّل", "Subscription active") : STATUS[v.status] || v.status);
+// a booking is called by its own number, a second visit by its order's too; a plan bought in the bot is an order
+const titleOf = (x) => `${x.kind === "purchase" ? L("طلب #", "Order #") : L("حجز #", "Booking #")}${x.no}`;
 function viewVisit(x) {
   if (!x) return editVisit(null);
   const s = secOf(x.sectionId), team = S.staff.find((t) => t.id === x.staffId);
-  const pay = x.subscriptionId ? `<span class="pill gold">${L(`اشتراك`, `Subscription`)}</span>` : x.paid ? `<span class="pill">${x.source === "payment" ? L(`مدفوع مسبقاً`, `Paid before`) : L(`مدفوع`, `Paid`)}</span>` : x.price ? `<span class="pill wait">${L(`غير مدفوع`, `Unpaid`)}</span>` : isLoose(x) ? `<span class="pill wait">${L(`غير مربوط`, `Not linked`)}</span>` : "";
+  const pay = x.subscriptionId ? `<span class="pill gold">${L(`اشتراك`, `Subscription`)}</span>` : x.paid ? `<span class="pill">${x.source === "payment" ? L(`مدفوع مسبقاً`, `Paid before`) : L(`مدفوع`, `Paid`)}</span>` : x.owes ? `<span class="pill wait">${L(`غير مدفوع`, `Unpaid`)}</span>` : isLoose(x) ? `<span class="pill wait">${L(`غير مربوط`, `Not linked`)}</span>` : "";
   const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : "");
   const place = [x.nationalAddress, x.district].map((t) => String(t || "").trim()).filter((t, i, a) => t && a.indexOf(t) === i).map(esc).join(" · ");
   const body = `
     <div class="full">${pillOf(x)} ${pay}</div>
     <div class="full card" id="vNote" style="margin:0" ${x.crewNote || x.photos ? "" : "hidden"}><details class="vsec" data-vsec="rep" open><summary>${L("📷 الصور والتقرير", "📷 Photos and report")}</summary><div id="vNoteText">${esc(x.crewNote || "").replace(/\n/g, "<br>")}</div><div class="pics" id="vPics"></div><div id="vReport" hidden><div class="bar" style="margin:10px 0 0;gap:8px"><button type="button" class="btn quiet" id="rPrev" title="${L(`معاينة التقرير`, `Preview report`)}" aria-label="${L(`معاينة التقرير`, `Preview report`)}">👁️</button>${otherBrand(x.brandId) ? "" : `<button type="button" class="btn" id="rSend" title="${L(`اعتماد وإرسال للعميل`, `Approve and send to customer`)}" aria-label="${L(`اعتماد وإرسال للعميل`, `Approve and send to customer`)}">📤</button>`}<button type="button" class="btn quiet" id="rAdd" title="${L(`إضافة صور`, `Add photos`)}" aria-label="${L(`إضافة صور`, `Add photos`)}">➕</button><input type="file" id="rFile" accept="image/*" multiple hidden></div></div></details></div>
-    <details class="vsec full" data-vsec="info"><summary>${L("👤 معلومات الطلب", "👤 Order details")}</summary><dl class="kv">
+    <details class="vsec full" data-vsec="info"><summary>${L("👤 معلومات الحجز", "👤 Booking details")}</summary><dl class="kv">
       ${row(L("العميل", "Customer"), `${esc(x.customer || "")}${x.phone ? ` · <a class="num" href="tel:${esc(localPhone(x.phone))}">${esc(localPhone(x.phone))}</a>` : ""}`)}
       ${row(L("الخدمة", "Service"), esc([s ? (s.emoji || "") + " " + secName(s) : "", svcQ(x)].filter(Boolean).join(" · ")))}
       ${x.kind === "purchase" ? `<dt>${L("الاشتراك", "Subscription")}</dt><dd id="vPlan">—</dd>` : `${row(L("الموعد", "Time"), x.date ? esc(`${dayLabel(x.date)}${x.time ? " · " + time12(x.time) : ""}`) : L("بدون موعد", "Not scheduled"))}
       ${row(L("الفريق", "Team"), esc(team?.name || "—"))}`}
       ${row(L("العنوان", "Address"), `${place}${x.map ? `${place ? " · " : ""}<a href="${esc(x.map)}" target="_blank" rel="noopener">${L("الخريطة", "Map")}</a>` : ""}`)}
-      ${row(L("السعر", "Price"), !x.subscriptionId && x.price ? esc(money(x.price)) : "")}
       ${row(L("رقم الطلب في سلة", "Salla order number"), x.orderNo ? `<span class="num">${esc(x.orderNo)}</span>` : "")}
       ${row(L("ملاحظات العميل", "Customer notes"), esc(x.notes || "").replace(/\n/g, "<br>"))}
       ${row(L("ملاحظات للفريق", "Notes for the team"), esc(x.siteNotes || "").replace(/\n/g, "<br>"))}
     </dl></details>
     <div class="full" id="vLinks" hidden></div>
-    <details class="vsec full" data-vsec="log" open><summary>${L("🕘 سجل الطلب", "🕘 Order history")}</summary><ul class="steps" id="vSteps"><li class="hint">${L(`جاري التحميل…`, `Loading…`)}</li></ul></details>`;
+    <details class="vsec full" data-vsec="log" open><summary>${L("🕘 سجل الحجز", "🕘 Booking history")}</summary><ul class="steps" id="vSteps"><li class="hint">${L(`جاري التحميل…`, `Loading…`)}</li></ul></details>`;
   const open = !["done", "cancelled"].includes(x.status);
-  const d = openDlg(`${L(`طلب #`, `Order #`)}${x.no}`, body, `<button class="btn" value="edit">${L(`تعديل`, `Edit`)}</button>${isLoose(x) ? `<button class="btn quiet" value="link">${L(`ربط`, `Link`)}</button>` : ""}${!x.parentId && !isLoose(x) && x.kind !== "purchase" && x.status !== "cancelled" ? `<button class="btn quiet" value="book">${L(`+ موعد`, `+ Time`)}</button>` : ""}${x.status === "scheduled" && x.date && x.time && !otherBrand(x.brandId) ? `<button class="btn quiet" value="notify">${L(`إرسال التأكيد للعميل`, `Send confirmation to customer`)}</button>` : ""}${open ? `<button class="btn danger" value="cancel">${L(`إلغاء الطلب`, `Cancel order`)}</button>` : ""}`, async (f, action) => {
+  const d = openDlg(`${titleOf(x)}`, body, `<button class="btn" value="edit">${L(`تعديل`, `Edit`)}</button>${isLoose(x) ? `<button class="btn quiet" value="link">${L(`ربط`, `Link`)}</button>` : ""}${!x.parentId && !isLoose(x) && x.kind !== "purchase" && x.status !== "cancelled" ? `<button class="btn quiet" value="book">${L(`+ زيارة ثانية`, `+ Another visit`)}</button>` : ""}${x.status === "scheduled" && x.date && x.time && !otherBrand(x.brandId) ? `<button class="btn quiet" value="notify">${L(`إرسال التأكيد للعميل`, `Send confirmation to customer`)}</button>` : ""}${open ? `<button class="btn danger" value="cancel">${L(`إلغاء الحجز`, `Cancel booking`)}</button>` : ""}`, async (f, action) => {
     if (action === "edit") { setTimeout(() => editVisit(x), 0); return; }
     if (action === "link") { setTimeout(() => linkVisit(x), 0); return; }
     if (action === "book") { setTimeout(() => editVisit(null, { parentId: x.id, parentNo: x.no, customer: x.customer, phone: x.phone, sectionId: x.sectionId, district: x.district, nationalAddress: x.nationalAddress, map: x.map, service: x.service, brandId: x.brandId, siteNotes: x.siteNotes, date: "", time: "", price: 0, qty: 1, status: "" }), 0); return; }
@@ -1063,9 +1088,9 @@ function viewVisit(x) {
       return r.ok ? "stay" : r;
     }
     if (action === "cancel") {
-      if (!confirm(L("إلغاء هذا الطلب؟", "Cancel this order?"))) return "stay";
+      if (!confirm(L("إلغاء هذا الحجز؟", "Cancel this booking?"))) return "stay";
       const r = await api("visits.status", { id: x.id, status: "cancelled" });
-      if (r.ok) { toast(L("تم إلغاء الطلب", "Order cancelled")); render(); }
+      if (r.ok) { toast(L("تم إلغاء الحجز", "Booking cancelled")); render(); }
       return r;
     }
   });
@@ -1186,57 +1211,55 @@ function viewVisit(x) {
     api("visits.comms", { id: x.id }).then((c) => { if (c.ok && d.open && $("#vSteps", d)) { comms = c; steps(); } });
   });
 }
-// what a booking is tied to: the kinds as chips, the order's number, the list of payments
-const linkBox = (none) => `<div class="chips" id="lkKind">${[["order", L("طلب", "Order")], ["pay", L("دفعة دخلت", "Payment received")], ["sub", L("اشتراك", "Subscription")], ...(none ? [["", L("بدون ربط", "Not linked")]] : [])].map(([k, t]) => `<button type="button" class="chip" data-lk="${k}" aria-pressed="${none && !k}">${t}</button>`).join("")}</div>
-  <div id="lkOrder" hidden style="margin-top:8px"><select id="lkOrdSel" style="width:100%;max-width:100%" aria-label="${L("الطلب", "Order")}"><option value="">…</option></select></div>
-  <div id="lkPay" hidden style="margin-top:8px"><select id="lkPaySel" style="width:100%;max-width:100%" aria-label="${L("الدفعة", "Payment")}"><option value="">…</option></select></div>`;
+// what a booking is tied to: an order, by its number, or the customer's subscription
+const linkBox = (none) => `<div class="chips" id="lkKind">${[["order", L("طلب", "Order")], ["sub", L("اشتراك", "Subscription")], ...(none ? [["", L("بدون ربط", "Not linked")]] : [])].map(([k, t]) => `<button type="button" class="chip" data-lk="${k}" aria-pressed="${none && !k}">${t}</button>`).join("")}</div>
+  <div id="lkOrder" hidden style="margin-top:8px"><select id="lkOrdSel" style="width:100%;max-width:100%" aria-label="${L("الطلب", "Order")}"><option value="">…</option></select></div>`;
+const tail9 = (t) => String(t || "").replace(/\D/g, "").slice(-9);
+// the orders a booking can belong to: those of finance with no booking yet, then those already booked (for another visit)
+async function orderRows(self) {
+  const [p, v] = await Promise.all([api("payments.open"), allOrders()]);
+  if (!p.ok) return p;
+  if (!v.ok) return v;
+  S.openPays = p.rows;
+  const free = p.rows.map((x) => ({ key: "p:" + x.id, pay: x.id, no: x.no, customer: x.customer, phone: x.phone, what: x.what, sectionId: x.sectionId, date: x.date || "", store: x.store || "" }));
+  const had = v.visits.filter((x) => !x.parentId && x.kind !== "purchase" && x.status !== "cancelled" && !x.subscriptionId && !isLoose(x) && x.id !== self)
+    .map((x) => ({ key: "v:" + x.id, visit: x.id, no: x.no, customer: x.customer, phone: x.phone, what: x.service || secName(secOf(x.sectionId) || {}) || "", sectionId: x.sectionId, date: x.date || "", store: x.orderNo || "", wait: !x.date && x.status !== "done", x }));
+  return { ok: true, rows: [...free, ...had].sort((a, b) => b.no - a.no) };
+}
 function linkPicker(d, link, on) {
-  // the orders a booking can belong to: the customer's own first, then those still waiting for a time, then the rest (newest first)
   const orders = async () => {
-    const r = await allOrders(), sel = $("#lkOrdSel", d);
+    const r = await orderRows(on.self), sel = $("#lkOrdSel", d);
     if (!d.open || !sel) return;
     if (!r.ok) { sel.innerHTML = `<option value="">${esc(r.error || "")}</option>`; return; }
-    link.rows = r.visits.filter((v) => !v.parentId && v.kind !== "purchase" && v.status !== "cancelled" && !v.subscriptionId && !isLoose(v) && v.id !== on.self).sort((x, y) => y.no - x.no);
-    const ph = String(on.phone?.() || "").replace(/\D/g, "").slice(-9), own = (v) => ph.length === 9 && String(v.phone || "").replace(/\D/g, "").slice(-9) === ph;
-    const wait = (v) => !v.date && v.status !== "done";
-    const opt = (v) => `<option value="${v.id}">#${v.no} · ${esc(v.customer || "")}${v.service ? " · " + esc(svcQ(v)) : ""} · ${v.date ? esc(dayLabel(v.date)) : L("بدون موعد", "No time")}${v.price ? " · " + esc(money(v.price)) : ""}</option>`;
+    link.rows = r.rows;
+    const ph = tail9(on.phone?.()), own = (o) => ph.length === 9 && tail9(o.phone) === ph, free = (o) => o.pay || o.wait;
+    // the date and the store's number are shown to whoever has the finance space
+    const opt = (o) => `<option value="${o.key}">#${o.no} · ${esc([o.customer, o.what, S.fin && o.date ? dayLabel(o.date) : "", S.fin && o.store ? L("سلة ", "Salla ") + o.store : ""].filter(Boolean).join(" · "))}</option>`;
     const grp = (t, xs) => (xs.length ? `<optgroup label="${t}">${xs.map(opt).join("")}</optgroup>` : "");
     sel.innerHTML = `<option value="">${link.rows.length ? L("اختر الطلب", "Pick the order") : L("ما فيه طلبات", "No orders")}</option>` + grp(L("طلبات العميل", "The customer's orders"), link.rows.filter(own))
-      + grp(L("تنتظر موعد", "Waiting for a time"), link.rows.filter((v) => !own(v) && wait(v))) + grp(L("باقي الطلبات", "Other orders"), link.rows.filter((v) => !own(v) && !wait(v)));
-    sel.value = link.order?.id || "";
+      + grp(L("بدون حجز", "Without a booking"), link.rows.filter((o) => !own(o) && free(o))) + grp(L("لها حجز (زيارة ثانية)", "Booked already (another visit)"), link.rows.filter((o) => !own(o) && !free(o)));
+    sel.value = link.order?.key || "";
   };
   const show = (k) => {
     link.kind = k; $(".err", d).textContent = "";
     d.querySelectorAll("[data-lk]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.lk === k));
-    $("#lkOrder", d).hidden = k !== "order"; $("#lkPay", d).hidden = k !== "pay";
+    $("#lkOrder", d).hidden = k !== "order";
     if (k === "order") orders();
+    on.show?.(k);
   };
-  const pick = (k) => {
-    link.touched = true;
-    show(k);
-    if (k === "pay" && $("#lkPaySel", d).options.length < 2) api("payments.open").then((r) => {
-      if (!r.ok || !d.open || !$("#lkPaySel", d)) return;
-      const src = { salla: L("سلة", "Salla"), manual: L("يدوي", "Manual") };
-      $("#lkPaySel", d).innerHTML = `<option value="">${r.rows.length ? L("اختر الدفعة", "Pick the payment") : L("ما فيه دفعات بدون طلب", "No payments without an order")}</option>` + r.rows.map((p) => `<option value="${p.id}">${esc(dayLabel(p.date))} · ${esc(money(p.amount))}${p.customer ? " · " + esc(p.customer) : ""} · ${esc(src[p.source] || p.source)}${p.ref ? " " + esc(p.ref) : ""}</option>`).join("");
-      S.openPays = r.rows;
-    });
-    on.pick?.(k);
-  };
-  $("#lkKind", d).onclick = (e) => { const b = e.target.closest("[data-lk]"); if (b) pick(b.dataset.lk); };
-  $("#lkPaySel", d).onchange = (e) => { link.pay = e.target.value; const p = (S.openPays || []).find((q) => q.id === link.pay); if (p) on.pay?.(p); };
-  $("#lkOrdSel", d).onchange = (e) => { link.touched = true; link.order = (link.rows || []).find((v) => v.id === e.target.value) || null; if (link.order) on.order?.(link.order); };
+  $("#lkKind", d).onclick = (e) => { const b = e.target.closest("[data-lk]"); if (b) { link.touched = true; show(b.dataset.lk); on.pick?.(b.dataset.lk); } };
+  $("#lkOrdSel", d).onchange = (e) => { link.touched = true; link.order = (link.rows || []).find((o) => o.key === e.target.value) || null; if (link.order) on.order?.(link.order); };
   return { show };
 }
 // a booking that was saved without a tie is tied here
 function linkVisit(x) {
-  const link = { kind: "", order: null, pay: "", touched: false };
+  const link = { kind: "", order: null, touched: false };
   const d = openDlg(`${L("ربط الحجز #", "Link booking #")}${x.no}`, `<div class="full">${linkBox(false)}</div>`, `<button class="btn" value="save">${L("حفظ", "Save")}</button>`, async () => {
     const q = { id: x.id };
-    if (link.kind === "order") { if (!link.order) return { ok: false, error: L("اختر الطلب", "Pick the order") }; q.parentId = link.order.id; }
-    else if (link.kind === "pay") { if (!link.pay) return { ok: false, error: L("اختر الدفعة", "Pick the payment") }; q.paymentId = link.pay; }
+    if (link.kind === "order") { if (!link.order) return { ok: false, error: L("اختر الطلب", "Pick the order") }; if (link.order.pay) q.paymentId = link.order.pay; else q.parentId = link.order.visit; }
     else if (link.kind === "sub") q.subscription = true;
-    else return { ok: false, error: L("اختر طلب أو دفعة أو اشتراك", "Pick an order, a payment or a subscription") };
-    const r = await px("booking.link", q);
+    else return { ok: false, error: L("اختر طلب أو اشتراك", "Pick an order or a subscription") };
+    const r = await api("visits.link", q);
     if (r.ok) { S.allOrd = null; toast(L("انربط الحجز", "Booking linked")); render(); }
     return r;
   });
@@ -1244,26 +1267,30 @@ function linkVisit(x) {
 }
 function editVisit(x, preset) {
   const isNew = !x;
+  const take = preset?.take || null;
+  if (take) preset = { ...preset, customer: take.customer, phone: take.phone, sectionId: take.sectionId || S.sections.find((s) => s.active && s.has_slots)?.id || "" };
   x = x || preset || { sectionId: S.sections.find((s) => s.active && s.has_slots)?.id || "", date: "", time: "", price: 0, qty: 1, status: "" };
   const ticket = isNew && x.mode === "order", child = isNew && !!x.parentId, book = isNew && !ticket && !child;
+  // a visit made from an order holds no brand and no money of its own, and money is written only by whoever has the finance space
+  const kid = child || (!isNew && !!x.parentId), bare = kid || book || !S.fin || (!isNew && !!x.subscriptionId);
   // a new booking is tied to what pays for it: an order, a payment that came in, or the customer's subscription. The form picks the
   // customer's order or subscription by itself; with none the booking is saved and marked, and tied later.
-  const link = { kind: "", order: null, pay: "", touched: false };
+  const link = { kind: "", order: null, touched: false };
   const secOpts = S.sections.filter((s) => s.active || s.id === x.sectionId).map((s) => `<option value="${s.id}" ${s.id === x.sectionId ? "selected" : ""}>${esc(secName(s))}</option>`).join("");
   const body = `
     <label>${L(`جوال العميل`, `Customer mobile`)}<input name="phone" inputmode="tel" class="num" value="${esc(localPhone(x.phone))}" placeholder="05XXXXXXXX"></label>
     <label>${L(`اسم العميل`, `Customer name`)}<input name="customer" value="${esc(x.customer || "")}"></label>
     <div class="full hint" id="custInfo" hidden></div>
     ${book ? `<div class="full">${linkBox(true)}</div>` : ""}
-    ${!child && (manyBrands() || otherBrand(x.brandId)) ? `<label class="full">${L(`البراند`, `Brand`)}<select name="brandId">${S.brands.filter((b) => b.active || b.id === (x.brandId || HOME)).map((b) => `<option value="${b.id}" ${b.id === (x.brandId || HOME) ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label>` : ""}
+    ${!kid && (manyBrands() || otherBrand(x.brandId)) ? `<label class="full">${L(`البراند`, `Brand`)}<select name="brandId">${S.brands.filter((b) => b.active || b.id === (x.brandId || HOME)).map((b) => `<option value="${b.id}" ${b.id === (x.brandId || HOME) ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label>` : ""}
     <label>${L(`القسم`, `Section`)}<select name="sectionId">${secOpts}</select></label>
-    <label ${child || book ? "hidden" : ""}>${L(`المنتج`, `Product`)}<select name="productId"></select></label>
+    <label ${kid || book ? "hidden" : ""}>${L(`المنتج`, `Product`)}<select name="productId"></select></label>
     <label id="qtyBox" hidden>${L(`العدد`, `Quantity`)}<input name="qty" type="number" min="1" max="99" inputmode="numeric" class="num" value="${esc(x.qty || 1)}"></label>
     <label data-visit-only>${L(`التاريخ`, `Date`)}<input name="date" type="date" value="${esc(x.date)}"></label>
     <label data-visit-only>${L(`الوقت`, `Time`)}<input name="time" type="time" step="900" value="${esc(x.time)}"></label>
     <div class="full" data-visit-only><div class="hint" id="slotHint">${L(`اختر التاريخ لعرض مواعيد القسم.`, `Choose a date to see the section's times.`)}</div><div class="slots" id="slots"></div></div>
-    <label ${child || book ? "hidden" : ""}>${L(`السعر`, `Price`)}<input name="price" inputmode="decimal" class="num" value="${esc(x.price ?? 0)}"></label>
-    <label ${child || book ? "hidden" : ""}>${L(`رقم الطلب في سلة`, `Salla order number`)}<input name="orderNo" class="num" value="${esc(x.orderNo || "")}"></label>
+    <label id="dueBox" ${bare ? "hidden" : ""}>${L(`المبلغ المطلوب`, `Amount due`)}<input name="price" inputmode="decimal" class="num" value="${esc(x.price ?? 0)}"></label>
+    <label ${bare ? "hidden" : ""}>${L(`رقم الطلب في سلة`, `Salla order number`)}<input name="orderNo" class="num" value="${esc(x.orderNo || "")}"></label>
     <label data-visit-only>${L(`الفريق`, `Team`)}<select name="staffId"><option value="">${L(`بدون`, `None`)}</option>${S.staff.filter((t) => t.active).map((t) => `<option value="${t.id}" ${t.id === x.staffId ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
     <label>${L(`الحي أو العنوان`, `District or address`)}<input name="district" value="${esc(x.district || "")}"></label>
     <label>${L(`رابط الموقع`, `Location link`)}<input name="map" class="num" value="${esc(x.map || "")}"></label>
@@ -1271,10 +1298,10 @@ function editVisit(x, preset) {
     <label class="full">${L(`ملاحظات للفريق`, `Notes for the team`)}<textarea name="siteNotes">${esc(x.siteNotes || "")}</textarea></label>
     ${isNew ? `<label class="check full" id="subBox" hidden><input type="checkbox" name="useSubscription"><span id="subText"></span></label>` : ""}
     ${!isNew ? `<label>${L(`الحالة`, `Status`)}<select name="status">${Object.entries(STATUS).map(([k, t]) => `<option value="${k}" ${k === x.status ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-      <label class="check" style="align-self:end"><input type="checkbox" name="paid" ${x.paid ? "checked" : ""}>${L(`تم الدفع`, `Paid`)}</label>` : `<label class="check full" ${child || book ? "hidden" : ""}><input type="checkbox" name="paid">${L(`تم الدفع مسبقاً`, `Already paid`)}</label>
+      <label class="check" style="align-self:end" ${bare ? "hidden" : ""}><input type="checkbox" name="paid" ${x.paid ? "checked" : ""}>${L(`تم الدفع`, `Paid`)}</label>` : `<label class="check full" ${child || book ? "hidden" : ""}><input type="checkbox" name="paid">${L(`تم الدفع مسبقاً`, `Already paid`)}</label>
       <label class="check full" id="notifyBox"><input type="checkbox" name="notify" checked>${L(`إرسال تأكيد الموعد للعميل على الواتساب`, `Send the booking confirmation to the customer on WhatsApp`)}</label>`}
 `;
-  const d = openDlg(isNew ? (ticket ? L("طلب جديد", "New order") : child ? `${L(`موعد للطلب #`, `Time for order #`)}${x.parentNo}` : L("حجز جديد", "New booking")) : `${L(`طلب #`, `Order #`)}${x.no}`, body, `<button class="btn" value="save">${L(`حفظ`, `Save`)}</button>${!isNew && x.status === "scheduled" && x.date && x.time && !otherBrand(x.brandId) ? `<button class="btn quiet" value="notify">${L(`إرسال التأكيد للعميل`, `Send confirmation to customer`)}</button>` : ""}${!isNew && !["done", "cancelled"].includes(x.status) ? `<button class="btn danger" value="cancel">${L(`إلغاء الطلب`, `Cancel order`)}</button>` : ""}`, async (f, action) => {
+  const d = openDlg(isNew ? (ticket ? L("طلب جديد", "New order") : child ? `${L(`زيارة ثانية للطلب #`, `Another visit for order #`)}${x.parentNo}` : L("حجز جديد", "New booking")) : titleOf(x), body, `<button class="btn" value="save">${L(`حفظ`, `Save`)}</button>${!isNew && x.status === "scheduled" && x.date && x.time && !otherBrand(x.brandId) ? `<button class="btn quiet" value="notify">${L(`إرسال التأكيد للعميل`, `Send confirmation to customer`)}</button>` : ""}${!isNew && !["done", "cancelled"].includes(x.status) ? `<button class="btn danger" value="cancel">${L(`إلغاء الحجز`, `Cancel booking`)}</button>` : ""}`, async (f, action) => {
     if (action === "notify") {
       if (!(await notifyAgainOk(x.id))) return "stay";
       const r = await api("visits.notify", { id: x.id });
@@ -1282,9 +1309,9 @@ function editVisit(x, preset) {
       return r.ok ? "stay" : r;
     }
     if (action === "cancel") {
-      if (!confirm(L("إلغاء هذا الطلب؟", "Cancel this order?"))) return "stay";
+      if (!confirm(L("إلغاء هذا الحجز؟", "Cancel this booking?"))) return "stay";
       const r = await api("visits.status", { id: x.id, status: "cancelled" });
-      if (r.ok) { toast(L("تم إلغاء الطلب", "Order cancelled")); render(); }
+      if (r.ok) { toast(L("تم إلغاء الحجز", "Booking cancelled")); render(); }
       return r;
     }
     const p = S.products.find((q) => q.id === f.productId);
@@ -1295,11 +1322,11 @@ function editVisit(x, preset) {
     const service = p ? p.name_ar : (!x.service || (was && x.service === was.name_ar) || S.products.some((q) => q.grants_plan && q.name_ar === x.service)) ? plain || x.service || "" : x.service;
     let extra = child ? { parentId: x.parentId, nationalAddress: x.nationalAddress || "" } : {};
     if (book) {
-      if (link.kind === "order") { if (!link.order) return { ok: false, error: L("اختر الطلب", "Pick the order") }; extra = { mode: "booking", parentId: link.order.id, nationalAddress: link.order.nationalAddress || "" }; }
-      else if (link.kind === "pay") { if (!link.pay) return { ok: false, error: L("اختر الدفعة", "Pick the payment") }; extra = { mode: "booking", paymentId: link.pay }; }
-      else if (link.kind === "sub") { if (!f.useSubscription) return { ok: false, error: L("العميل ما عنده اشتراك ساري برصيد", "The customer has no running subscription with visits left") }; extra = { mode: "booking" }; }
-      else extra = { status: f.date && f.time ? "scheduled" : "new" };
-      f.price = 0; f.paid = false; f.orderNo = "";
+      extra = { mode: "booking" };
+      if (link.kind === "order") { if (!link.order) return { ok: false, error: L("اختر الطلب", "Pick the order") }; if (link.order.pay) extra.paymentId = link.order.pay; else { extra.parentId = link.order.visit; extra.nationalAddress = link.order.x?.nationalAddress || ""; } }
+      else if (link.kind === "sub" && !f.useSubscription) return { ok: false, error: L("العميل ما عنده اشتراك ساري برصيد", "The customer has no running subscription with visits left") };
+      if (link.kind || !S.fin) f.price = 0;
+      f.paid = false; f.orderNo = "";
       if (link.kind !== "sub") f.useSubscription = false;
     }
     const r = await api("visits.save", { visit: { ...f, id: x.id, service, ...extra } });
@@ -1307,7 +1334,7 @@ function editVisit(x, preset) {
       S.allOrd = null;
       render();
       if (r.warn) alert(r.warn);
-      else if (r.notify && !r.notify.sent) { alert(L("تم حفظ الطلب، لكن تأكيد الموعد لم يُرسل للعميل.\n", "The order has been saved, but the booking confirmation was not sent to the customer.\n") + r.notify.why); }
+      else if (r.notify && !r.notify.sent) { alert(L("تم حفظ الحجز، لكن تأكيد الموعد لم يُرسل للعميل.\n", "The order has been saved, but the booking confirmation was not sent to the customer.\n") + r.notify.why); }
       else toast(r.notify?.sent ? L("تم الحفظ، وأُرسل التأكيد للعميل", "Saved, and the confirmation has been sent to the customer") : L("تم الحفظ", "Saved"));
     }
     return r;
@@ -1323,7 +1350,7 @@ function editVisit(x, preset) {
   };
   const fillProducts = () => {
     const list = S.products.filter((p) => p.section_id === f.sectionId.value && (p.brand_id || HOME) === brandNow() && (p.active || p.staff_only || p.id === x.productId));
-    f.productId.innerHTML = `<option value="">${L(`بدون`, `None`)}</option>` + list.map((p) => `<option value="${p.id}" ${p.id === x.productId ? "selected" : ""}>${esc(prodName(p))}${Number(p.price) ? ` (${money(p.price)})` : ""}</option>`).join("");
+    f.productId.innerHTML = `<option value="">${L(`بدون`, `None`)}</option>` + list.map((p) => `<option value="${p.id}" ${p.id === x.productId ? "selected" : ""}>${esc(prodName(p))}</option>`).join("");
   };
   const loadSlots = async () => {
     if (ticket) return;
@@ -1355,15 +1382,14 @@ function editVisit(x, preset) {
     else { box.hidden = true; f.useSubscription.checked = false; }
     if (book) { link.sub = !box.hidden; if (!link.touched) await autoLink(); else if (link.kind === "order" && !link.order) picker.show("order"); if (link.kind !== "sub") box.hidden = true; }
   };
-  // the customer's own order that still waits for a time in this section (only when there is exactly one), else the subscription
+  // the customer's own order that still waits for a booking in this section (only when there is exactly one), else the subscription
   const autoLink = async () => {
-    const ph = enDigits(f.phone.value).replace(/\D/g, "").slice(-9), sec = f.sectionId.value;
+    const ph = tail9(enDigits(f.phone.value)), sec = f.sectionId.value;
     let o = null;
     if (ph.length === 9) {
-      const r = await allOrders();
+      const r = await orderRows();
       if (!d.open || link.touched) return;
-      const c = r.ok ? r.visits.filter((v) => !v.parentId && !isLoose(v) && v.kind !== "purchase" && !v.date && ["new", "awaiting_payment", "scheduled"].includes(v.status) && v.sectionId === sec && (v.brandId || HOME) === brandNow() && !v.subscriptionId
-        && String(v.phone || "").replace(/\D/g, "").slice(-9) === ph && !r.visits.some((k) => k.parentId === v.id && k.status !== "cancelled")) : [];
+      const c = r.ok ? r.rows.filter((q) => (q.pay || q.wait) && q.sectionId === sec && tail9(q.phone) === ph) : [];
       if (c.length === 1) o = c[0];
     }
     link.order = o;
@@ -1372,14 +1398,18 @@ function editVisit(x, preset) {
   let picker = null;
   if (book) picker = linkPicker(d, link, {
     phone: () => enDigits(f.phone.value),
+    show: (k) => { $("#dueBox", d).hidden = !!k || !S.fin; },
     pick: (k) => { const box = $("#subBox", d); if (box) box.hidden = k !== "sub" || !link.sub; f.useSubscription.checked = k === "sub" && !!link.sub; if (k === "sub") checkSub(); },
-    order: (root) => {
-      f.customer.value = root.customer || ""; f.phone.value = localPhone(root.phone);
-      if (root.sectionId && secOf(root.sectionId)) { f.sectionId.value = root.sectionId; fillProducts(); qtyShow(); loadSlots(); }
-      if (root.district) f.district.value = root.district; if (root.map && f.map) f.map.value = root.map;
+    order: (o) => {
+      if (o.customer) f.customer.value = o.customer;
+      if (o.phone) f.phone.value = localPhone(o.phone);
+      if (o.sectionId && secOf(o.sectionId)) { f.sectionId.value = o.sectionId; fillProducts(); qtyShow(); loadSlots(); }
+      if (o.x?.district) f.district.value = o.x.district; if (o.x?.map && f.map) f.map.value = o.x.map;
+      if (o.phone) checkSub();
     },
-    pay: (p) => { if (p.phone && !f.phone.value) { f.phone.value = localPhone(p.phone); checkSub(); } if (p.customer && !f.customer.value) f.customer.value = p.customer; },
   });
+  if (book && take) { link.touched = true; link.order = { key: "p:" + take.id, pay: take.id, no: take.no }; picker.show("order"); }
+  else if (book) $("#dueBox", d).hidden = !S.fin;
   fillProducts(); loadSlots(); brandLock();
   if (f.brandId) f.brandId.onchange = () => { fillProducts(); brandLock(); checkSub(); };
   f.sectionId.onchange = () => { fillProducts(); qtyShow(); loadSlots(); checkSub(); };
