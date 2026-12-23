@@ -1362,6 +1362,7 @@ function editVisit(x, preset) {
       S.allOrd = null;
       render();
       if (r.warn) alert(r.warn);
+      else if (r.notify?.sameDay) toast(L(`تم الحفظ. العميل عنده تأكيد لنفس اليوم (#${r.notify.sameDay})`, `Saved. The customer has a confirmation for the same day (#${r.notify.sameDay})`));
       else if (r.notify && !r.notify.sent) { alert(L("تم حفظ الحجز، لكن تأكيد الموعد لم يُرسل للعميل.\n", "The order has been saved, but the booking confirmation was not sent to the customer.\n") + r.notify.why); }
       else toast(r.notify?.sent ? L("تم الحفظ، وأُرسل التأكيد للعميل", "Saved, and the confirmation has been sent to the customer") : L("تم الحفظ", "Saved"));
     }
