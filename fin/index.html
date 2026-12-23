@@ -1073,7 +1073,7 @@ async function viewPeace() {
   const grpRows = Object.entries(byGrp).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="hrow"><div class="nm">${esc(groupName(k))}</div><div></div><div class="val">${sar(v)}</div></div>`).join("");
   const orders = (rows) => tbl([
     [L("التاريخ", "Date"), (v) => dayLabel(v.date)],
-    [L("الطلب", "Order"), (v) => (v.no ? `#<bdi class="num">${v.no}</bdi>` : "—"), 0, "hm"],
+    [L("الحجز", "Booking"), (v) => (v.no ? `#<bdi class="num">${v.no}</bdi>` : "—"), 0, "hm"],
     [L("الخدمة", "Service"), (v) => esc(v.service), 0, "wr"],
     [L("العنوان", "Address"), (v) => `<bdi class="num">${esc(v.address)}</bdi>`, 0, "hm"],
     [L("التكلفة", "Cost"), (v) => (v.known ? n2(v.cost) : `<span class="pill wait">${L("بدون تكلفة", "No cost")}</span>`), 1],
@@ -1084,7 +1084,7 @@ async function viewPeace() {
       <div class="chips">${pk.members.map((a) => `<span class="chip" aria-pressed="true"><bdi class="num">${esc(a)}</bdi></span>`).join("") || `<span class="hint">—</span>`}</div>
       ${grpRows ? `<div style="margin-top:8px">${grpRows}</div>` : ""}</div>
     ${months.map((k) => { const rows = pk.visits.filter((v) => mo(v.date) === k), sp = rows.reduce((t, v) => t + (v.known ? v.cost : 0), 0);
-      return `<details class="card"><summary><b>${esc(monthName(k))}</b> <span class="hint">· ${rows.length} ${L("طلب", "orders")} · ${sar(sp)}</span></summary><div style="margin-top:8px">${orders(rows)}</div></details>`; }).join("")}
+      return `<details class="card"><summary><b>${esc(monthName(k))}</b> <span class="hint">· ${rows.length} ${L("حجز", "bookings")} · ${sar(sp)}</span></summary><div style="margin-top:8px">${orders(rows)}</div></details>`; }).join("")}
     ${(pk.payments || []).length ? `<details class="card"><summary><b>${L("الدفعات", "Payments")}</b> <span class="hint">· ${sar(pk.paid)}</span></summary><div style="margin-top:8px">${tbl([
       [L("التاريخ", "Date"), (p) => dayLabel(p.date)],
       [L("البيان", "Details"), (p) => esc(p.note || "—"), 0, "wr"],
@@ -1131,7 +1131,7 @@ async function viewMonth(mo) {
   const [sum, ex, inc, cv] = await Promise.all([api("summary", { from, to }), api("exp.list", { from, to }), api("inc.list", { from, to }), api("visits.costed", { from, to })]);
   if (S.month !== mo || S.tab !== "months") return;
   if (!sum.ok || !ex.ok || !inc.ok) { $("#mBody").innerHTML = `<div class="empty">${esc(sum.error || ex.error || inc.error)}</div>`; return; }
-  S.expRows = ex.rows; S.incRows = inc.rows;
+  S.expRows = ex.rows; S.incRows = inc.rows; loadBk(inc.rows);
   const incCat = {}; inc.rows.filter((x) => x.status === "paid").forEach((x) => { const k = x.categoryId || "-"; incCat[k] = (incCat[k] || 0) + x.amount; });
   if (sum.peaceShift) { incCat.i_garden = (incCat.i_garden || 0) + sum.peaceShift; incCat.i_peace = (incCat.i_peace || 0) - sum.peaceShift; }
   const kpis = `<div class="kpis">
@@ -1185,7 +1185,7 @@ async function visitFin(id) {
   d.innerHTML = `<div class="dlg"><h3>#<bdi class="num">${v.no}</bdi> · ${esc(v.service || "")}</h3><p class="hint">${dayLabel(v.date)} · ${esc(v.customer || "")}${v.subscription ? ` · ${L("من اشتراك", "From a plan")}` : ""}</p>
     <div class="kpis"><div class="kpi"><span>${L("السعر", "Price")}</span><b>${sar(v.price)}</b></div><div class="kpi"><span>${L("المصروف عليها", "Spent on it")}</span><b>${sar(r.spent)}</b></div><div class="kpi ${r.diff < 0 ? "neg" : "pos"}"><span>${L("الفرق", "Difference")}</span><b>${sar(r.diff)}</b></div></div>
     ${v.productCost != null ? `<p class="hint">${L("تكلفة المنتج المسجلة", "Recorded product cost")}: ${sar(v.productCost)}</p>` : ""}
-    ${v.parent ? `<p class="hint">${L("من الطلب", "From order")} <button type="button" class="chip" data-vf="${v.parent.id}">#<bdi class="num">${v.parent.no}</bdi></button></p>` : ""}
+    ${v.parent ? `<p class="hint">${L("الحجز الأول", "First booking")} <button type="button" class="chip" data-vf="${v.parent.id}">#<bdi class="num">${v.parent.no}</bdi></button></p>` : ""}
     ${(v.bookings || []).length ? `<div class="hint">${L("الحجوزات المرتبطة", "Linked bookings")}</div><div class="chips" style="margin:6px 0 10px">${v.bookings.map((b) => `<button type="button" class="chip" data-vf="${b.id}">#<bdi class="num">${b.no}</bdi>${b.date ? ` · ${dayLabel(b.date)}` : ""}</button>`).join("")}</div>` : ""}
     ${expTable(r.expenses, false, true)}
     <div class="acts"><button class="btn quiet" id="cl">${L("إغلاق", "Close")}</button></div></div>`;
@@ -1251,8 +1251,8 @@ async function expLinks(x) {
   if (!S.parties) { const p = await fx("parties"); S.parties = p.ok ? p.rows : []; }
   const party = S.parties.find((k) => k.id === r.contractorId);
   $("#lk").innerHTML = `<div class="card" style="margin:0 0 12px"><div class="hint">${L("الجهة", "Paid to")}: <b>${party ? esc(party.name) : "—"}</b></div>
-    ${r.orders.length ? `<div class="hint" style="margin-top:6px">${L("الطلبات", "Orders")} (<bdi class="num">${r.orders.length}</bdi>)</div><div class="chips" style="margin-top:6px">${r.orders.map((o) => `<span class="chip">${esc(ordLabel(o))}${o.part != null ? ` · <bdi class="num">${n2(o.part)}</bdi>` : ""}</span>`).join("")}</div>` : ""}
-    <button type="button" class="btn ghost" id="lkEd" style="margin-top:10px">${L("الجهة والطلبات", "Party and orders")}</button></div>`;
+    ${r.orders.length ? `<div class="hint" style="margin-top:6px">${L("الحجوزات", "Bookings")} (<bdi class="num">${r.orders.length}</bdi>)</div><div class="chips" style="margin-top:6px">${r.orders.map((o) => `<span class="chip">${esc(ordLabel(o))}${o.part != null ? ` · <bdi class="num">${n2(o.part)}</bdi>` : ""}</span>`).join("")}</div>` : ""}
+    <button type="button" class="btn ghost" id="lkEd" style="margin-top:10px">${L("الجهة والحجوزات", "Party and bookings")}</button></div>`;
   $("#lkEd").onclick = () => linkForm(x, r.contractorId, r.orders);
 }
 async function linkForm(x, partyId, picked) {
@@ -1277,7 +1277,7 @@ async function linkForm(x, partyId, picked) {
   };
   d.innerHTML = `<form class="dlg" id="lkf"><h3>${esc(catName(x.categoryId))} · ${sar(x.amount)}</h3>
     <label class="f"><span>${L("الجهة", "Paid to")}</span><select id="pty"><option value="">—</option>${S.parties.filter((k) => k.active || k.id === partyId).map((k) => `<option value="${k.id}" ${k.id === partyId ? "selected" : ""}>${esc(k.name)}${k.role ? ` · ${{ supplier: L("مورّد", "Supplier"), executor: L("منفّذ", "Contractor"), both: L("مورّد ومنفّذ", "Supplier and contractor") }[k.role]}` : ""}</option>`).join("")}</select></label>
-    <div class="f"><span>${L("الطلبات اللي يغطيها", "Orders it paid for")}</span><input id="oqn" inputmode="numeric" placeholder="${L("رقم الطلب", "Order no.")}" style="margin-bottom:8px"><div class="chips" id="ords">${skel(2)}</div></div>
+    <div class="f"><span>${L("الحجوزات اللي يغطيها", "Bookings it paid for")}</span><input id="oqn" inputmode="numeric" placeholder="${L("رقم الحجز", "Booking no.")}" style="margin-bottom:8px"><div class="chips" id="ords">${skel(2)}</div></div>
     <div id="pts"></div>
     <p class="err" id="er"></p>
     <div class="acts"><button class="btn" id="sv">${L("حفظ", "Save")}</button><button type="button" class="btn quiet grow" id="cx">${L("إلغاء", "Cancel")}</button></div></form>`;
@@ -1486,12 +1486,22 @@ const brandName = (id) => S.brands.find((b) => b.id === id)?.name || id;
 // another brand's share (Bostanen), already inside the totals: "منها بستانين: 478 ر.س · 2 زيارة"
 const brandShare = (brands, what = "both") => Object.entries(brands || {}).filter(([, b]) => (what !== "visits" && b.income) || (what !== "income" && b.visits))
   .map(([id, b]) => `<div class="bshare">${L(`منها ${esc(brandName(id))}:`, `Of which ${esc(brandName(id))}:`)} ${[what !== "visits" && b.income ? `<bdi class="num">${k0(b.income)}</bdi> ${L("ر.س", "SAR")}` : "", what !== "income" && b.visits ? L(`<bdi class="num">${b.visits}</bdi> زيارة`, `<bdi class="num">${b.visits}</bdi> visits`) : ""].filter(Boolean).join(" · ")}</div>`).join("");
+// the bookings under an order: one order can carry many (a yearly plan), each with its own number
+const bkOf = (x) => S.bk?.[x.id] || [];
+const bkText = (b) => (b.length ? `${b.length > 1 ? L("حجوزات", "Bookings") : L("حجز", "Booking")} <bdi class="num">${b.slice(0, 3).map((v) => "#" + v.no).join(" · ")}</bdi>${b.length > 3 ? ` +<bdi class="num">${b.length - 3}</bdi>` : ""}` : "");
+async function loadBk(rows) {
+  if (!rows.length) return;
+  const r = await fx("inc.bookings", { ids: rows.map((x) => x.id) });
+  if (!r.ok) return;
+  S.bk = { ...S.bk, ...r.by };
+  document.querySelectorAll("[data-bk]").forEach((el) => { const b = S.bk[el.dataset.bk] || []; el.hidden = !b.length; el.innerHTML = bkText(b); });
+}
 const incTable = (rows, sub = false) => tbl([
   [L("التاريخ", "Date"), (x) => dayLabel(x.date)],
   ...(sub ? [[L("الفرعي", "Sub-source"), (x) => `<i class="sw" style="background:${catColor(x.categoryId || "-")}"></i> ${esc(x.categoryId ? catName(x.categoryId) : L("بدون بند", "No category"))}`]] : []),
-  // the order's number (the same one its booking carries), with the store's own number under it
-  [L("الطلب", "Order"), (x) => `<bdi class="num">#${x.no}</bdi>${x.source === "salla" && x.ref ? `<div class="hint">${L("سلة", "Salla")} <bdi class="num">${esc(x.ref)}</bdi></div>` : ""}`],
-  [L("العميل", "Customer"), (x) => `${esc(x.customer) || "—"}${x.visitId ? ` <span class="pill sky">${L("حجز", "Booking")} ↗</span>` : ""}`],
+  // the order's number, with the store's own number under it
+  [L("الطلب", "Order"), (x) => `<bdi class="num">#${x.no}</bdi>${x.source !== "order" && x.ref ? `<div class="hint">${L("سلة", "Salla")} <bdi class="num">${esc(x.ref)}</bdi></div>` : ""}`],
+  [L("العميل", "Customer"), (x) => `${esc(x.customer) || "—"}<div class="hint" data-bk="${x.id}" ${bkOf(x).length ? "" : "hidden"}>${bkText(bkOf(x))}</div>`],
   [L("البيان", "Details"), (x) => clip(x.note) || "—", 0, "wr"],
   [L("المصدر", "Source"), (x) => `<span class="pill ${x.source === "manual" ? "off" : "sky"}">${SRC[x.source]?.() || x.source}</span>${x.status === "refunded" ? ` <span class="pill bad">${L("مسترجع", "Refunded")}</span>` : ""}`, 0, "hm"],
   [L("المبلغ", "Amount"), (x) => n2(x.amount), 1],
@@ -1501,7 +1511,7 @@ const incTable = (rows, sub = false) => tbl([
 function incOpen(id) {
   const x = (S.incRows || []).find((y) => y.id === id);
   if (x?.source === "manual") incForm(x);
-  else if (x?.visitId) window.open("/#v=" + encodeURIComponent(x.visitId), "_blank"); else toast(x?.source === "order" ? L("هذا الدخل من طلب، ويتعدل من الطلب نفسه", "This income comes from an order; change the order itself") : L("دخل المتجر يتعدل من المتجر", "Store income is changed in the store"));
+  else if (x?.visitId) window.open("/#v=" + encodeURIComponent(x.visitId), "_blank"); else toast(x?.source === "order" ? L("هذا الدخل من حجز، ويتعدل من الحجز نفسه", "This income comes from a booking; change the booking itself") : L("دخل المتجر يتعدل من المتجر", "Store income is changed in the store"));
 }
 // ---------- income ----------
 async function viewInc() {
@@ -1519,7 +1529,7 @@ async function viewInc() {
   }
   const r = await api("inc.list", { from: S.incMo + "-01", to: monthEnd(S.incMo) });
   if (!r.ok) { $("#iBody").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
-  S.incRows = r.rows;
+  S.incRows = r.rows; loadBk(r.rows);
   if (!r.rows.length) { $("#iBody").innerHTML = `<div class="empty">${L("ما فيه دخل في هذا الشهر", "No income this month")}</div>`; return; }
   // a month opens by main source, as the expenses open by category: each with its count and total, its sub-sources inside
   const paid = (rows) => rows.filter((x) => x.status === "paid").reduce((t, x) => t + x.amount, 0);
@@ -1542,6 +1552,8 @@ function incForm(x = null) {
     <label class="f"><span>${L("البراند", "Brand")}</span><select id="br">${S.brands.map((b) => `<option value="${esc(b.id)}" ${(x?.brandId || "darak") === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label></div>
     <div class="two"><label class="f"><span>${L("البند", "Category")}</span><select id="cat"><option value="">—</option>${catOpts(cats, x?.categoryId)}</select></label>
     <label class="f"><span>${L("العميل", "Customer")}</span><input id="cu" maxlength="120" value="${esc(x?.customer || "")}"></label></div>
+    <div class="two"><label class="f"><span>${L("رقم سلة", "Salla number")}</span><input id="sref" class="num" inputmode="numeric" maxlength="60" value="${esc(x?.ref || "")}"></label>
+    <label class="f"><span>${L("جوال العميل", "Customer mobile")}</span><input id="cph" class="num" inputmode="tel" value="${esc(x?.phone || "")}" placeholder="05XXXXXXXX"></label></div>
     <label class="f"><span>${L("ملاحظة", "Note")}</span><input id="note" maxlength="600" value="${esc(x?.note || "")}"></label>
     <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="rf" ${x?.status === "refunded" ? "checked" : ""}> ${L("مسترجع للعميل", "Refunded to the customer")}</label>
     <p class="err" id="er"></p><div class="acts"><button class="btn" id="sv">${L("حفظ", "Save")}</button><button type="button" class="btn quiet grow" id="cx">${L("إلغاء", "Cancel")}</button>${x ? `<button type="button" class="btn danger" id="del">${L("حذف", "Delete")}</button>` : ""}</div></form>`;
@@ -1552,6 +1564,10 @@ function incForm(x = null) {
     e.preventDefault();
     const r = await api("inc.save", { id: x?.id, amount: digits($("#amt").value), date: $("#dt").value, brandId: $("#br").value, categoryId: $("#cat").value, customer: $("#cu").value, note: $("#note").value, refunded: $("#rf").checked });
     if (!r.ok) { $("#er").textContent = r.error; return; }
+    // saved: a second press of the button changes this row, it does not add another
+    x = { ...r.row, ref: x?.ref || "", phone: x?.phone || "" };
+    const ref = digits($("#sref").value).trim(), ph = digits($("#cph").value).trim();
+    if (ref !== x.ref || ph !== x.phone) { const q = await fx("inc.extra", { id: x.id, ref, phone: ph }); if (!q.ok) { $("#er").textContent = q.error; return; } forget(); live.clear(); }
     d.close(); toast(L("انحفظ", "Saved")); viewInc();
   };
 }
