@@ -247,6 +247,8 @@ label input[type="date"],label input[type="time"]{-webkit-appearance:none;appear
 .rrow .hint{display:block;margin-top:2px}
 .rset summary,.rday summary{cursor:pointer;padding:6px 0}
 .rday{border-bottom:1px solid var(--line)}
+.kpis.kp4{grid-template-columns:repeat(2,minmax(0,1fr))}.rcards>div:first-child .kpi{cursor:default}
+@media(min-width:1000px){.kpis.kp4,.rcards{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .rcards .kpi{flex:1;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:6px}
 .rch{display:flex;align-items:center;justify-content:space-between;gap:6px;font-weight:600;font-size:14px}
 .rcn{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -683,7 +685,8 @@ const VISIT_GROUPS = [
 ];
 const TODAY_CALLS = [{ op: "today" }, { op: "visits.list", scope: "open" }];
 // the figures and the reminder cards fold away on the today page; folded until opened, and kept so on this device
-const folded = () => { try { return localStorage.getItem("darak_today_fold") !== "0"; } catch { return true; } };
+const foldKey = (k) => (k === "rem" ? "darak_today_fold" : "darak_today_fold_" + k);
+const folded = (k) => { try { return localStorage.getItem(foldKey(k)) !== "0"; } catch { return true; } };
 async function viewToday() {
   const v = $("#view");
   v.innerHTML = `<div class="bar"><h2>${L(`اليوم`, `Today`)}</h2><span class="hint">${esc(dayLabel(today()))}</span><button class="btn quiet" id="refresh">${L(`تحديث`, `Refresh`)}</button></div><div id="tbody"><div class="empty">${L(`جاري التحميل…`, `Loading…`)}</div></div>`;
@@ -728,13 +731,16 @@ function drawToday(r, o, cards) {
   const col = (k, title, list, extra, empty) => `<div data-col="${k}" class="${S.todayCol === k ? "on" : ""}"><div class="day">${title} (${list.length})</div>${extra}<div class="list cards">${list.length ? list.map(rowVisit).join("") : `<div class="empty"><b>${empty}</b></div>`}</div></div>`;
   const doneN = live.filter((x) => x.status === "done").length;
   $("#tbody").innerHTML = `
-    <details class="tfold" id="tfold" ${folded() ? "" : "open"}><summary><b>${L("الأرقام والتذكيرات", "Figures and reminders")}</b><span class="hint">${L(`المنتهية اليوم ${doneN} من ${live.length} · خلال 7 أيام ${week.length}`, `Done today ${doneN} of ${live.length} · next 7 days ${week.length}`)}</span></summary>
-    <div class="kpis">
-      ${kpi(`${live.filter((x) => x.status === "done").length} ${L(`من`, `of`)} ${live.length}`, L("المنتهية من زيارات اليوم", "Today's visits completed"), `${L(`خلال 7 أيام:`, `Next 7 days:`)} ${week.length}`)}
+    <details class="tfold" data-fold="rem" ${folded("rem") ? "" : "open"}><summary><b>${L("التذكيرات", "Reminders")}</b><span class="hint">${L(`المنتهية اليوم ${doneN} من ${live.length}`, `Done today ${doneN} of ${live.length}`)}</span></summary>
+    <div class="rcards">
+      <div>${kpi(`${doneN} ${L(`من`, `of`)} ${live.length}`, L("المنتهية من زيارات اليوم", "Today's visits completed"), `${L(`خلال 7 أيام:`, `Next 7 days:`)} ${week.length}`)}</div>
+      <div><div class="kpi" id="raCard" role="button" tabindex="0"><b>…</b><span>${L(`📄 التقرير التلقائي`, `📄 Automatic report`)}</span></div></div>
+      <div id="rmCard"></div><div id="rbCard"></div>
+    </div></details>
+    <details class="tfold" data-fold="num" ${folded("num") ? "" : "open"}><summary><b>${L("الأرقام", "Figures")}</b><span class="hint">${L(`زيارات اليوم ${live.length} · خلال 7 أيام ${week.length}`, `Today's visits ${live.length} · next 7 days ${week.length}`)}</span></summary>
+    <div class="kpis kp4">
       ${VISIT_GROUPS.map((g) => kpi(inGroup(live, g), `${g.icon} ${esc(g.name)} ${L(`اليوم`, `today`)}`, `${L(`خلال 7 أيام:`, `Next 7 days:`)} ${inGroup(week, g)}`)).join("")}
-      <div class="kpi" id="raCard" role="button" tabindex="0" style="cursor:pointer"><b>…</b><span>${L(`📄 التقرير التلقائي`, `📄 Automatic report`)}</span></div>
-    </div>
-    <div class="rcards"><div id="rbCard"></div><div id="rmCard"></div></div></details>
+    </div></details>
     ${wait.length ? `<p class="notice">⚠ ${L(`${wait.length === 1 ? "طلب واحد" : wait.length + " طلبات"} بانتظار التأكيد. افتح الطلب وأكّد الدفع أو الاشتراك.`, `${wait.length === 1 ? "One order is" : wait.length + " orders are"} awaiting confirmation. Open the order and confirm the payment or the subscription.`)}</p><div class="list" style="margin-bottom:14px">${wait.map((x) => rowVisit(x).replace('<span class="t">', `<span class="t">${x.date && x.date !== today() ? esc(dayLabel(x.date).split(L("، ", ", ")).pop()) + "<br>" : ""}`)).join("")}</div>` : ""}
     <div class="chips dsw">${[["today", L("اليوم", "Today")], ["tmr", L("بكرة", "Tomorrow")]].map(([k, t]) => `<button class="chip" data-dcol="${k}" aria-pressed="${S.todayCol === k}">${t} <span class="num cn">${k === "today" ? live.length : tmr.length}</span></button>`).join("")}</div>
     <div class="dcols">
@@ -743,7 +749,7 @@ function drawToday(r, o, cards) {
     </div>
     <div class="day" style="margin-top:18px">${L(`الأيام الجاية (`, `The coming days (`)}${week.length - tmr.length})${o && !o.ok ? L(" · تعذر التحميل", " · unable to load") : ""}</div>
     <div class="list">${days.slice(1).map((x) => `<div class="wrow${x.list.length ? " wopen" : " none"}" ${x.list.length ? `data-wd="${x.d}" role="button" tabindex="0"` : ""}><span>${esc(dayLabel(x.d))}</span><b class="num">${x.list.length}</b>${x.list.length ? `<small>${esc(parts(x.list))}</small>` : ""}</div>${x.list.length ? `<div class="wvis" data-wv="${x.d}" hidden><div class="list cards">${x.list.slice().sort((a, b) => ((a.time || "") > (b.time || "") ? 1 : -1)).map(rowVisit).join("")}</div></div>` : ""}`).join("")}</div>`;
-  $("#tfold").ontoggle = (e) => { try { localStorage.setItem("darak_today_fold", e.target.open ? "0" : "1"); } catch {} };
+  document.querySelectorAll("#tbody [data-fold]").forEach((el) => (el.ontoggle = () => { try { localStorage.setItem(foldKey(el.dataset.fold), el.open ? "0" : "1"); } catch {} }));
   if (!cards) return;
   rebookCard();
   remindCard();
