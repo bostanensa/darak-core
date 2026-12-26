@@ -155,6 +155,8 @@ tr:last-child td{border-bottom:0}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
 .pfold{border-bottom:1px solid var(--line)}.pfold:last-child{border-bottom:0}.pfold>summary{display:flex;align-items:center;gap:8px;padding:11px 0;cursor:pointer;list-style:none}.pfold>summary::-webkit-details-marker{display:none}.pfold>summary .pill{margin-inline-start:auto}
 .plg{display:grid;grid-template-columns:72px 1fr auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.plg:last-child{border-bottom:0}
+.fc>h3,.fc>div>h3[role=button]{cursor:pointer;-webkit-tap-highlight-color:transparent}.fc>h3::after,.fc>div>h3[role=button]::after{content:"▾";color:var(--muted);font-weight:400;margin-inline-start:auto}.fc>div>h3[role=button]{display:flex;gap:6px}.fc.shut>h3::after,.fc.shut>div>h3[role=button]::after{content:"◂"}.fc.shut>:not(:first-child),.fc.shut>div:first-child>:not(h3){display:none!important}.fc.shut>div:first-child>h3{flex:1}.fc.shut>h3,.fc.shut>div:first-child{margin-bottom:0!important}
+[dir=ltr] .fc.shut>h3::after,[dir=ltr] .fc.shut>div>h3[role=button]::after{content:"▸"}
 .lgap{padding:8px 0;border-bottom:1px solid var(--line)}.lgap:last-of-type{border-bottom:0}.lgap b{color:var(--danger)}
 .lcal{font-size:13.5px;color:var(--muted);margin:-4px 0 8px}.lcal.bad{color:var(--danger);font-weight:500}
 .lvt{width:max-content;min-width:100%}.lvt th,.lvt td{padding:4px 2px;text-align:center;border-bottom:1px solid var(--line);vertical-align:middle}.lvt th span{display:block;font-size:11px}.lvt th b{color:var(--ink);font-weight:600}.lvt th.now b{background:var(--gold);color:#14211B;border-radius:999px;padding:0 7px}
@@ -894,7 +896,7 @@ const gapRows = (list) => list.map((x) => `<div class="lgap"><b>⚠️ ${esc(day
 const offText = (on) => on.map((x) => `${esc(leaveName(x.worker))}${x.cover ? L(` (يغطي ${esc(leaveName(x.cover))})`, ` (covered by ${esc(leaveName(x.cover))})`) : ""}`).join(L("، ", ", "));
 async function viewLeave(fresh) {
   const v = $("#view");
-  v.innerHTML = `<div class="bar"><h2>${L(`الإجازات والتغطية`, `Leaves and cover`)}</h2><button class="btn" id="lvAdd">${L(`إجازة جديدة`, `New leave`)}</button></div><div id="lvBody"><div class="empty">${L(`جاري التحميل…`, `Loading…`)}</div></div>`;
+  v.innerHTML = `<div class="bar"><h2>${L(`الإجازات والتغطية`, `Leaves and cover`)}</h2>${foldAllBtn}<button class="btn" id="lvAdd">${L(`إجازة جديدة`, `New leave`)}</button></div><div id="lvBody"><div class="empty">${L(`جاري التحميل…`, `Loading…`)}</div></div>`;
   v.onclick = (e) => {
     if (e.target.id === "lvAdd") return editLeave({});
     const g = e.target.closest("[data-go]"); if (g) { S.lvFrom = addDays(S.lvFrom || today(), Number(g.dataset.go)); return leaveDraw(); }
@@ -912,7 +914,7 @@ function leaveDraw() {
   const info = days.map((d) => leaveDay(d));
   const role = (p) => { const m = S.members.find((x) => x.worker_id === p.id); return managers().some((x) => x.worker_id === p.id) ? L("مدير", "Manager") : m?.leader ? L("القائد", "Leader") : ""; };
   // the plan: two weeks across, each person a row, and the day's bookings on top; an empty cell opens a new leave for that person and day
-  const grid = `<div class="card" style="padding-inline:0"><div class="week" style="padding-inline:16px;margin-bottom:8px"><button class="btn quiet" data-go="-14">${L(`السابق`, `Previous`)}</button><b>${esc(dayLabel(days[0]))} ${L(`إلى`, `to`)} ${esc(dayLabel(days[13]))}</b><button class="btn quiet" data-go="14">${L(`التالي`, `Next`)}</button></div>
+  const grid = `<div class="card" style="padding-inline:0"><h3 style="padding-inline:16px">${L("الجدول", "Plan")}</h3><div class="week" style="padding-inline:16px;margin:8px 0"><button class="btn quiet" data-go="-14">${L(`السابق`, `Previous`)}</button><b>${esc(dayLabel(days[0]))} ${L(`إلى`, `to`)} ${esc(dayLabel(days[13]))}</b><button class="btn quiet" data-go="14">${L(`التالي`, `Next`)}</button></div>
     <div class="scroll"><table class="lvt"><thead><tr><th></th>${days.map((d) => `<th class="${d === t ? "now" : ""}"><span>${wd(d)}</span><b class="num">${Number(d.slice(8))}</b></th>`).join("")}</tr></thead><tbody>
     <tr class="ld"><td>${L("الحجوزات", "Bookings")}</td>${info.map((x) => `<td class="${x.gaps.length ? "gap" : ""}"><span class="num">${x.n || ""}</span></td>`).join("")}</tr>
     ${X.people.map((p) => `<tr><td><b>${esc(p.name)}</b>${role(p) ? `<div class="hint">${role(p)}</div>` : ""}</td>${days.map((d, i) => { const o = info[i].on.find((x) => x.worker === p.id), c = info[i].on.find((x) => x.cover === p.id); return `<td>${o ? `<button class="lc" style="background:${LEAVE_C[o.kind]}" data-lv="${o.id}" aria-label="${esc(`${p.name} ${LEAVE_K[o.kind]} ${d}`)}"></button>` : `<button class="lc e ${c ? "c" : ""}" data-lc="${p.id}|${d}" aria-label="${esc(`${p.name} ${d}${c ? " " + L("يغطي", "covers") : ""}`)}">${c ? L("يغطي", "cover") : ""}</button>`}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
@@ -921,8 +923,9 @@ function leaveDraw() {
   const next = X.rows.filter((x) => x.to >= t).sort((a, b) => (a.from < b.from ? -1 : 1)), past = X.rows.filter((x) => x.to < t).sort((a, b) => (a.from > b.from ? -1 : 1));
   const y = t.slice(0, 4), sum = (xs) => xs.reduce((n, x) => { const a = x.from < y + "-01-01" ? y + "-01-01" : x.from, b = x.to > y + "-12-31" ? y + "-12-31" : x.to; return a > b ? n : n + daysOf(a, b); }, 0);
   const tot = X.people.map((p) => ({ p, off: sum(X.rows.filter((x) => x.worker === p.id)), cov: sum(X.rows.filter((x) => x.cover === p.id)) }));
-  $("#lvBody").innerHTML = (gaps.length ? `<div class="card" style="border-color:var(--danger)"><h3>${L("يحتاج تغطية", "Needs cover")}</h3>${gapRows(gaps)}</div>` : "") + grid + `<div class="pgrid"><div class="card"><h3>${L("الحالية والقادمة", "Current and coming")}</h3>${next.length ? next.map(row).join("") : `<div class="meta">${L("لا توجد إجازات", "No leaves")}</div>`}${past.length ? `<details class="pfold"><summary><b>${L("السابقة", "Past")}</b> <span class="pill off num">${past.length}</span></summary>${past.map(row).join("")}</details>` : ""}</div>
+  $("#lvBody").innerHTML = (gaps.length ? `<div class="card" style="border-color:var(--danger)"><h3 data-k="gaps">${L("يحتاج تغطية", "Needs cover")} <span class="pill bad num">${gaps.length}</span></h3>${gapRows(gaps)}</div>` : "") + grid + `<div class="pgrid"><div class="card"><h3>${L("الحالية والقادمة", "Current and coming")}</h3>${next.length ? next.map(row).join("") : `<div class="meta">${L("لا توجد إجازات", "No leaves")}</div>`}${past.length ? `<details class="pfold"><summary><b>${L("السابقة", "Past")}</b> <span class="pill off num">${past.length}</span></summary>${past.map(row).join("")}</details>` : ""}</div>
     <div class="card"><h3>${L("أيام", "Days in")} <span class="num">${y}</span></h3><table class="mt"><thead><tr><th></th><th>${L("إجازة", "Off")}</th><th>${L("تغطية", "Cover")}</th></tr></thead><tbody>${tot.map((x) => `<tr><td>${esc(x.p.name)}</td><td class="num">${x.off}</td><td class="num">${x.cov}</td></tr>`).join("")}</tbody></table></div></div>`;
+  foldable($("#lvBody"), "leave");
 }
 function editLeave(x) {
   const X = S.leave; if (!X) return;
@@ -1817,6 +1820,35 @@ function editFaq(q) {
   count();
 }
 
+// ---------- cards that fold: a tap on a card's title hides the rest of it; each one stays as it was left on this device ----------
+const shutCards = (() => { try { return new Set(JSON.parse(localStorage.getItem("darak_shut") || "[]")); } catch { return new Set(); } })();
+const shutKeep = () => { try { localStorage.setItem("darak_shut", JSON.stringify([...shutCards])); } catch { /* not kept */ } };
+const cardHead = (c) => (c.firstElementChild?.tagName === "H3" ? c.firstElementChild : c.firstElementChild?.querySelector(":scope > h3"));
+function shutSet(c, on) { c.classList.toggle("shut", on); cardHead(c)?.setAttribute("aria-expanded", String(!on)); }
+// makes the titled cards inside a box foldable; the key is the page with the card's own title (without its count)
+function foldable(box, page) {
+  if (!box) return;
+  for (const c of box.matches(".card") ? [box] : box.querySelectorAll(".card")) {
+    const h = cardHead(c); if (!h) continue;
+    c.classList.add("fc"); c.dataset.fc = `${page}:${h.dataset.k || h.textContent.trim()}`;
+    h.setAttribute("role", "button"); h.tabIndex = 0; shutSet(c, shutCards.has(c.dataset.fc));
+  }
+  foldBtn();
+}
+const foldAllBtn = `<button class="btn quiet" id="foldAll"></button>`;
+function foldBtn() { const b = $("#foldAll"), cs = [...document.querySelectorAll("#view .fc")]; if (b) { b.hidden = !cs.length; b.textContent = cs.some((c) => !c.classList.contains("shut")) ? L("تصغير الكل", "Fold all") : L("فتح الكل", "Open all"); } }
+function foldTap(e) {
+  if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
+  const all = e.target.id === "foldAll" && e.type === "click", h = !all && e.target.closest?.(".fc h3[role=button]");
+  if (!all && !h) return;
+  const cs = all ? [...document.querySelectorAll("#view .fc")] : [h.closest(".fc")], on = all ? cs.some((c) => !c.classList.contains("shut")) : !cs[0].classList.contains("shut");
+  if (!all) e.preventDefault();
+  for (const c of cs) { shutSet(c, on); if (on) shutCards.add(c.dataset.fc); else shutCards.delete(c.dataset.fc); }
+  shutKeep(); foldBtn();
+}
+document.addEventListener("click", foldTap);
+document.addEventListener("keydown", foldTap);
+
 // ---------- team ----------
 function viewTeam() {
   // teams are for everyone here; managers and parties need finance, sign-in needs its own permission (the server refuses the rest as well)
@@ -1861,6 +1893,7 @@ function viewTeam() {
   }
   if (seg === "login") return teamLogin();
   $("#teamBody").innerHTML = seg === "mgrs" ? teamMgrs() : seg === "res" ? teamRes() : teamTeams();
+  if (seg === "teams") foldable($("#teamBody"), "team");
   if ($("#pq")) $("#pq").oninput = (e) => { S.pq = e.target.value; $("#pList").innerHTML = partyList(); };
 }
 // ---------- the team's performance (sign-in admins only; the server refuses everyone else) ----------
@@ -1901,7 +1934,7 @@ function perfCalc(rows, from, to) {
   };
 }
 function viewPerf() {
-  $("#view").innerHTML = `<div class="bar"><h2>${L(`الأداء`, `Performance`)}</h2><button class="btn quiet" id="perfR">${L(`تحديث`, `Refresh`)}</button></div><div id="perfBody"></div>`;
+  $("#view").innerHTML = `<div class="bar"><h2>${L(`الأداء`, `Performance`)}</h2>${foldAllBtn}<button class="btn quiet" id="perfR">${L(`تحديث`, `Refresh`)}</button></div><div id="perfBody"></div>`;
   $("#view").onclick = (e) => {
     const pc = e.target.closest("[data-pw],[data-pp],[data-pt],[data-pd]"), pv = e.target.closest("[data-pv]");
     if (pc) { const d = pc.dataset; if (d.pw) S.perfWho = d.pw; if (d.pp) S.perfPer = d.pp; if (d.pt) S.perfTeam = d.pt; if (d.pd) { S.perfDay = addDays(S.perfDay || today(), Number(d.pd)); return perfLog(); } return perfDraw(); }
@@ -1930,6 +1963,7 @@ function perfDraw() {
     <div class="chips" style="margin-bottom:12px">${[["week", L("آخر 7 أيام", "Last 7 days")], ["month", L("هذا الشهر", "This month")], ["prev", L("الشهر الماضي", "Last month")]].map(([v, t]) => chip("pp", v, t, k === v)).join("")}</div>
     ${who === "team" && teams.length > 1 ? `<div class="chips" style="margin-bottom:12px">${teams.map((t) => chip("pt", t.id, esc(t.name), t.id === tid)).join("")}</div>` : ""}`;
   $("#perfBody").innerHTML = top + (who === "mgr" ? perfMgr(P.managers, from, to) : perfTeam(P.rows.filter((x) => x.team === tid), from, to, pf, pt)) + `<div class="card" id="plog"></div>`;
+  foldable($("#perfBody"), "perf");
   perfLog();
 }
 const pKpi = (big, label, small = "") => `<div class="kpi"><b>${big}</b><span>${label}</span>${small ? `<small>${small}</small>` : ""}</div>`;
@@ -1946,7 +1980,7 @@ function perfTeam(rows, from, to, pf, pt) {
   const ot = pct(c.onTime, c.came.length), ph = pct(c.both, c.own.length), rp = pct(c.sent, c.own.length);
   const val = (p) => (p == null ? "—" : `<bdi class="num">${p}%</bdi>`);
   const h3 = (t) => `<h3>${t}</h3>`;
-  const perf = `<div class="kpis kp4">${pKpi(`<bdi class="num">${c.done.length}</bdi>`, L("زيارة منفذة", "Visits done"))}${pKpi(val(ot) + cmp(ot, pct(b.onTime, b.came.length), c.came.length, b.came.length), L("وصل في الوقت", "On time"), c.came.length ? pOf(c.onTime, c.came.length) : "")}${pKpi(val(ph) + cmp(ph, pct(b.both, b.own.length), c.own.length, b.own.length), L("صور قبل وبعد", "Before and after photos"), c.own.length ? pOf(c.both, c.own.length) : "")}${pKpi(val(rp) + cmp(rp, pct(b.sent, b.own.length), c.own.length, b.own.length), L("تقارير مرسلة", "Reports sent"), c.own.length ? pOf(c.sent, c.own.length) : "")}</div>`;
+  const perf = `<div class="card">${h3(L("الأرقام", "Figures"))}<div class="kpis kp4" style="margin:8px 0 0">${pKpi(`<bdi class="num">${c.done.length}</bdi>`, L("زيارة منفذة", "Visits done"))}${pKpi(val(ot) + cmp(ot, pct(b.onTime, b.came.length), c.came.length, b.came.length), L("وصل في الوقت", "On time"), c.came.length ? pOf(c.onTime, c.came.length) : "")}${pKpi(val(ph) + cmp(ph, pct(b.both, b.own.length), c.own.length, b.own.length), L("صور قبل وبعد", "Before and after photos"), c.own.length ? pOf(c.both, c.own.length) : "")}${pKpi(val(rp) + cmp(rp, pct(b.sent, b.own.length), c.own.length, b.own.length), L("تقارير مرسلة", "Reports sent"), c.own.length ? pOf(c.sent, c.own.length) : "")}</div></div>`;
   // the period a week at a time, counted back from its last day
   const weeks = [];
   for (let e = to; e >= from; e = addDays(e, -7)) { const s = addDays(e, -6) < from ? from : addDays(e, -6), w = c.came.filter((x) => x.date >= s && x.date <= e); if (w.length) weeks.unshift({ s, e, n: w.length, ok: w.filter((x) => !x.why).length }); }
@@ -2007,11 +2041,12 @@ async function perfLog() {
   const who = S.perfWho || "team", d = (S.perfDay ||= today()), key = d + (S.perf?.at || "");
   const nav = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><h3 style="margin:0">${L("السجل", "Log")}</h3><button class="btn quiet" data-pd="-1" style="margin-inline-start:auto" aria-label="${L("اليوم السابق", "Previous day")}">${L("→", "←")}</button><span>${esc(dayLabel(d))}</span><button class="btn quiet" data-pd="1" aria-label="${L("اليوم التالي", "Next day")}"${d >= today() ? " disabled" : ""}>${L("←", "→")}</button></div>`;
   const kept = S.perfLogs?.[key];
-  if (!kept) box.innerHTML = nav + `<div class="meta">${L(`جاري التحميل…`, `Loading…`)}</div>`;
+  const put = (h) => { const el = $("#plog"); el.innerHTML = nav + `<div>${h}</div>`; foldable(el, "perf"); };
+  if (!kept) put(`<div class="meta">${L(`جاري التحميل…`, `Loading…`)}</div>`);
   const r = kept || (await api("perf.log", { day: d }));
   if (!kept && r.ok) (S.perfLogs ||= {})[key] = r;
   if (!$("#plog") || S.perfDay !== d || (S.perfWho || "team") !== who) return;
-  if (!r.ok) return ($("#plog").innerHTML = nav + `<div class="meta">${esc(r.error || L("تعذر التحميل", "Unable to load"))}</div>`);
+  if (!r.ok) return put(`<div class="meta">${esc(r.error || L("تعذر التحميل", "Unable to load"))}</div>`);
   const ST_T = { onway: L("تحرك", "Set off"), arrived: L("وصل", "Arrived"), done: L("أنهى", "Finished") }, out = [];
   for (const x of r.rows.filter((y) => y.mgr === (who === "mgr"))) {
     const p = out[out.length - 1], pic = x.kind === "image" || x.kind === "video";
@@ -2020,7 +2055,7 @@ async function perfLog() {
   }
   const names = new Set(out.map((x) => x.who)).size > 1;
   const txt = (x) => (x.pic ? `📷 ${L(`<bdi class="num">${x.n}</bdi> ${x.n > 2 && x.n < 11 ? "صور" : "صورة"}`, `${x.n} photo${x.n > 1 ? "s" : ""}`)}` : x.kind === "audio" ? L("🎤 مقطع صوتي", "🎤 Voice note") : ST_T[PSTEP[x.body]] ? `<b>${ST_T[PSTEP[x.body]]}</b>` : `<bdi>${esc(x.body)}</bdi>`);
-  $("#plog").innerHTML = nav + (out.length ? out.reverse().map((x) => `<div class="plg"><span class="tm">${esc(time12(new Date(Date.parse(x.at) + 3 * 3600000).toISOString().slice(11, 16)))}</span><span>${txt(x)}${names ? ` <span class="hint">${esc(x.who || "")}</span>` : ""}</span>${x.no ? `<button class="pill num" style="border:0" data-pv="${esc(x.id)}">#${esc(x.no)}</button>` : ""}</div>`).join("") : `<div class="meta">${L(`لا توجد سجلات`, `No records`)}</div>`);
+  put(out.length ? out.reverse().map((x) => `<div class="plg"><span class="tm">${esc(time12(new Date(Date.parse(x.at) + 3 * 3600000).toISOString().slice(11, 16)))}</span><span>${txt(x)}${names ? ` <span class="hint">${esc(x.who || "")}</span>` : ""}</span>${x.no ? `<button class="pill num" style="border:0" data-pv="${esc(x.id)}">#${esc(x.no)}</button>` : ""}</div>`).join("") : `<div class="meta">${L(`لا توجد سجلات`, `No records`)}</div>`);
 }
 // who may sign in with Google, and the last sign-ins with their device
 const deviceOf = (ua) => {
@@ -2405,6 +2440,7 @@ async function viewExecMonth(m) {
     + sect(L("بدون صور", "No photos"), noPh, () => "")
     + sect(L("فيها صور وما انرسل تقرير", "Photos, no report sent"), unsent, () => "");
   box.innerHTML = head + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;align-items:start"><div>${byGroup}${byDay}</div><div>${byTeam}${flags}</div></div>`;
+  foldable(box, "month");
 }
 async function execList() {
   const F = S.execF || {};
