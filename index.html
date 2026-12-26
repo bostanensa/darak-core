@@ -160,6 +160,7 @@ tr:last-child td{border-bottom:0}
 .lgap{padding:8px 0;border-bottom:1px solid var(--line)}.lgap:last-of-type{border-bottom:0}.lgap b{color:var(--danger)}
 .lcal{font-size:13.5px;color:var(--muted);margin:-4px 0 8px}.lcal.bad{color:var(--danger);font-weight:500}
 .lvt{width:max-content;min-width:100%}.lvt th,.lvt td{padding:4px 2px;text-align:center;border-bottom:1px solid var(--line);vertical-align:middle}.lvt th span{display:block;font-size:11px}.lvt th b{color:var(--ink);font-weight:600}.lvt th.now b{background:var(--gold);color:#14211B;border-radius:999px;padding:0 7px}
+.lvt th.ram{background:var(--sky-soft)}.lvt th.eid{background:var(--gold-soft)}
 .lvt td:first-child,.lvt th:first-child{position:sticky;inset-inline-start:0;background:var(--paper);text-align:start;padding-inline:16px 10px;white-space:nowrap;z-index:1}.lvt .hint{font-size:12px}.lvt .ld td{color:var(--muted);font-size:13.5px}.lvt .ld td.gap{background:var(--danger-soft);color:var(--danger);font-weight:600}
 .lc{display:block;width:38px;height:32px;border:0;border-radius:6px;padding:0;margin:auto}.lc.e{background:var(--mist);border:1px dashed var(--line);font-size:11px;color:var(--gold-ink)}.lc.e.c{background:var(--gold-soft);border-style:solid}.ldot{width:10px;height:10px;border-radius:50%;flex:none}.plg>.tm{color:var(--muted);font-size:13.5px}
 details.card>summary{cursor:pointer}
@@ -387,6 +388,8 @@ const ERR_EN = {
   "تاريخ النهاية قبل البداية": "The end date is before the start",
   "البديل نفس الشخص الغايب": "The cover is the same person",
   "حدد التاريخ": "Please choose the dates",
+  "زيادة الرصيد للمدير فقط": "Only the manager can add days",
+  "الأيام من 1 إلى 60": "Enter 1 to 60 days",
   "هذا التعديل لصاحب صلاحية المالية": "Only accounts with finance access can change this",
   "الأداء لصاحب صلاحية إدارة الدخول": "Only accounts with sign-in admin access can open this",
   "تعذر الاتصال. تحقق من الإنترنت وحاول مرة ثانية.": "Unable to connect. Please check your internet connection and try again.",
@@ -894,6 +897,57 @@ function leaveDay(d, rows = S.leave?.rows || []) {
 const leaveGaps = (from, to, rows) => { const out = []; for (let d = from; d <= to; d = addDays(d, 1)) { const x = leaveDay(d, rows); if (x.gaps.length) out.push({ d, gaps: x.gaps }); } return out; };
 const gapRows = (list) => list.map((x) => `<div class="lgap"><b>⚠️ ${esc(dayLabel(x.d))}</b>${x.gaps.map((g) => `<div>${esc(g.t)} · ${nBook(g.nos.length)} <span class="hint num">${g.nos.map((n) => "#" + n).join(" ")}</span></div>`).join("")}</div>`).join("");
 const offText = (on) => on.map((x) => `${esc(leaveName(x.worker))}${x.cover ? L(` (يغطي ${esc(leaveName(x.cover))})`, ` (covered by ${esc(leaveName(x.cover))})`) : ""}`).join(L("، ", ", "));
+// ----- Ramadan and the two Eids, from the Umm al-Qura calendar the browser holds (the announced day can differ by one) -----
+const HIJ = (() => { try { return new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { timeZone: "UTC", day: "numeric", month: "numeric" }); } catch { return null; } })();
+const hijSeen = {};
+function hijri(d) {
+  if (!HIJ) return [0, 0];
+  return (hijSeen[d] ||= (() => { const o = Object.fromEntries(HIJ.formatToParts(new Date(d + "T12:00:00Z")).map((x) => [x.type, Number(x.value)])); return [o.month, o.day]; })());
+}
+// the public holidays: Founding Day, National Day, and the two Eids: four days from the day after 29 Ramadan, and four from the day of Arafah
+function eidOf(d) {
+  const [m, n] = hijri(d);
+  if (m === 12 && n >= 9 && n <= 12) return n === 9 ? L("يوم عرفة", "Arafah Day") : L("عيد الأضحى", "Eid al-Adha");
+  if (m === 9 ? n === 30 : m === 10 && n <= 4) for (let k = 1; k <= 4; k++) { const [a, b] = hijri(addDays(d, -k)); if (a === 9 && b === 29) return L("عيد الفطر", "Eid al-Fitr"); }
+  return d.endsWith("-02-22") ? L("يوم التأسيس", "Founding Day") : d.endsWith("-09-23") ? L("اليوم الوطني", "National Day") : "";
+}
+const offIcon = (d) => (d.endsWith("-02-22") || d.endsWith("-09-23") ? "🇸🇦" : "🎉");
+const dayTag = (d) => { const e = eidOf(d), [m, n] = hijri(d); return (e ? ` <span class="pill gold">${offIcon(d)} ${e}</span>` : "") + (m === 9 && n < 30 ? ` <span class="pill sky">🌙 ${L(`${n} رمضان`, `${n} Ramadan`)}</span>` : ""); };
+
+// ----- the yearly balance: a twelfth of it is earned every month, what is left carries over, and annual leaves use it -----
+const LRULE = () => S.leave?.rule || { days: 21, from: 2027, off: [] };
+// working days: without the weekly day off and the public holidays
+const workDays = (a, b) => { let n = 0; for (let d = a; d <= b; d = addDays(d, 1)) if (!LRULE().off.includes(new Date(d + "T12:00:00Z").getUTCDay()) && !eidOf(d)) n++; return n; };
+const monthsTo = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7)) + 1;
+const dayN = (v) => String(Math.round(v * 100) / 100);
+// what a person has at the end of a month; null when they have no balance (not an employee, or before it starts)
+function balance(p, ym, rows = S.leave.rows) {
+  if (!p?.since || ym < p.since) return null;
+  const y = ym.slice(0, 4), first = p.since + "-01", add = (f) => (S.leave.adds || []).filter((x) => x.worker === p.id && f(String(x.year))).reduce((n, x) => n + x.days, 0);
+  const usedTo = (last) => rows.reduce((n, x) => { if (x.worker !== p.id || x.kind !== "annual") return n; const a = x.from < first ? first : x.from, b = x.to > last ? last : x.to; return a > b ? n : n + workDays(a, b); }, 0);
+  const prev = `${Number(y) - 1}-12`, each = LRULE().days / 12, old = prev >= p.since;
+  const carry = old ? monthsTo(p.since, prev) * each + add((k) => k < y) - usedTo(prev + "-31") : 0, months = monthsTo(old ? y + "-01" : p.since, ym);
+  const earned = months * each, more = add((k) => k === y), used = usedTo(ym + "-31") - (old ? usedTo(prev + "-31") : 0);
+  return { carry, months, earned, more, used, all: carry + earned + more, left: carry + earned + more - used };
+}
+const balMonth = (p) => { const t = today().slice(0, 7); return p?.since && p.since > t ? p.since : t; };
+function balanceDlg(p) {
+  const ym = balMonth(p), y = Number(ym.slice(0, 4)), b = balance(p, ym), end = balance(p, `${y}-12`), adds = (S.leave.adds || []).filter((x) => x.worker === p.id && x.year === y), line = (a, v) => `<div class="hrow" style="grid-template-columns:1fr auto"><div>${a}</div><b>${v}</b></div>`, n = (v) => `<bdi class="num">${dayN(v)}</bdi>`;
+  const d = openDlg(`${L("رصيد", "Balance")} ${p.name} · ${monthName(ym)}`, `<div class="full">${line(L("مرحّل من السنة قبلها", "Carried over"), n(b.carry))}${line(L(`مستحق السنة (<span class="num">${b.months}</span> × <span class="num">${dayN(LRULE().days / 12)}</span>)`, `Earned this year (${b.months} × ${dayN(LRULE().days / 12)})`), n(b.earned))}${line(L("زيادة من المدير", "Added by the manager"), n(b.more))}${line(L("المستخدم", "Used"), n(b.used))}${line(L("الباقي", "Left"), n(b.left))}${line(L("الباقي آخر السنة", "Left at the end of the year"), n(end.left))}</div>
+    ${adds.length ? `<div class="full"><h4 style="margin:6px 0">${L("الزيادات", "Added days")}</h4>${adds.map((x) => `<div class="hrow" style="grid-template-columns:1fr auto auto"><div><b class="num">+${x.days}</b> ${esc(x.note)}</div><span class="hint">${esc(dayLabel(x.at.slice(0, 10)))}</span>${S.admin ? `<button class="btn quiet" type="button" data-unadd="${x.id}">${L("حذف", "Delete")}</button>` : ""}</div>`).join("")}</div>` : ""}
+    ${S.admin ? `<label>${L("زيادة أيام", "Add days")}<input name="days" inputmode="numeric" class="num" required></label><label>${L("السبب", "Reason")}<input name="note"></label>` : ""}`,
+    S.admin ? `<button class="btn" value="save">${L("إضافة", "Add")}</button>` : "", async (f) => {
+      const r = await api("leave.add", { worker: p.id, year: y, days: f.days, note: f.note });
+      if (r.ok) { toast(L("انضافت للرصيد", "Added to the balance")); await leaveLoad(true); if (S.tab === "leave") leaveDraw(); }
+      return r;
+    });
+  d.querySelectorAll("[data-unadd]").forEach((u) => (u.onclick = async () => {
+    if (!confirm(L("حذف هذه الزيادة؟", "Delete these added days?"))) return;
+    const r = await api("leave.unadd", { id: u.dataset.unadd });
+    if (!r.ok) return toast(r.error);
+    await leaveLoad(true); if (S.tab === "leave") leaveDraw(); d.close(); balanceDlg(p);
+  }));
+}
 async function viewLeave(fresh) {
   const v = $("#view");
   v.innerHTML = `<div class="bar"><h2>${L(`الإجازات والتغطية`, `Leaves and cover`)}</h2>${foldAllBtn}<button class="btn" id="lvAdd">${L(`إجازة جديدة`, `New leave`)}</button></div><div id="lvBody"><div class="empty">${L(`جاري التحميل…`, `Loading…`)}</div></div>`;
@@ -901,12 +955,19 @@ async function viewLeave(fresh) {
     if (e.target.id === "lvAdd") return editLeave({});
     const g = e.target.closest("[data-go]"); if (g) { S.lvFrom = addDays(S.lvFrom || today(), Number(g.dataset.go)); return leaveDraw(); }
     const r = e.target.closest("[data-lv]"); if (r) return editLeave(S.leave.rows.find((x) => x.id === r.dataset.lv));
+    const bl = e.target.closest("[data-bal]"); if (bl) return balanceDlg(S.leave.people.find((p) => p.id === bl.dataset.bal));
     const c = e.target.closest("[data-lc]"); if (c) { const [w, d] = c.dataset.lc.split("|"); return editLeave({ worker: w, from: d, to: d }); }
   };
   const r = await leaveLoad(fresh !== false);
   if (S.tab !== "leave" || !$("#lvBody")) return;
   if (!r.ok && !r.at) return ($("#lvBody").innerHTML = `<div class="empty">${esc(r.error || L("تعذر التحميل", "Unable to load"))}</div>`);
   leaveDraw();
+}
+function balCard() {
+  const xs = S.leave.people.map((p) => ({ p, ym: balMonth(p), b: balance(p, balMonth(p)) })).filter((x) => x.b);
+  if (!xs.length) return "";
+  const neg = (v) => (v < 0 ? ' style="color:var(--danger)"' : ""), num = (v) => `<bdi class="num"${neg(v)}>${dayN(v)}</bdi>`;
+  return `<div class="card"><h3 data-k="balance">${L("رصيد السنوية", "Annual balance")} <span class="hint">${esc(monthName(xs[0].ym))}</span></h3><div class="scroll"><table class="mt"><thead><tr><th></th><th>${L("المستحق", "Earned")}</th><th>${L("المستخدم", "Used")}</th><th>${L("الباقي", "Left")}</th></tr></thead><tbody>${xs.map(({ p, ym, b }) => `<tr data-bal="${p.id}" style="cursor:pointer"><td style="white-space:normal"><b>${esc(p.name)}</b>${`<div class="hint">${[L(`آخر السنة ${num(balance(p, ym.slice(0, 4) + "-12").left)}`, `${num(balance(p, ym.slice(0, 4) + "-12").left)} at year end`), b.carry ? L(`مرحّل ${num(b.carry)}`, `carried ${num(b.carry)}`) : "", b.more ? L(`زيادة ${num(b.more)}`, `added ${num(b.more)}`) : ""].filter(Boolean).join(" · ")}</div>`}</td><td>${num(b.all)}</td><td>${num(b.used)}</td><td><b>${num(b.left)}</b></td></tr>`).join("")}</tbody></table></div></div>`;
 }
 function leaveDraw() {
   const X = S.leave, t = today(), from = S.lvFrom || t, days = Array.from({ length: 14 }, (_, i) => addDays(from, i)), last = addDays(t, 60);
@@ -915,16 +976,16 @@ function leaveDraw() {
   const role = (p) => { const m = S.members.find((x) => x.worker_id === p.id); return managers().some((x) => x.worker_id === p.id) ? L("مدير", "Manager") : m?.leader ? L("القائد", "Leader") : ""; };
   // the plan: two weeks across, each person a row, and the day's bookings on top; an empty cell opens a new leave for that person and day
   const grid = `<div class="card" style="padding-inline:0"><h3 style="padding-inline:16px">${L("الجدول", "Plan")}</h3><div class="week" style="padding-inline:16px;margin:8px 0"><button class="btn quiet" data-go="-14">${L(`السابق`, `Previous`)}</button><b>${esc(dayLabel(days[0]))} ${L(`إلى`, `to`)} ${esc(dayLabel(days[13]))}</b><button class="btn quiet" data-go="14">${L(`التالي`, `Next`)}</button></div>
-    <div class="scroll"><table class="lvt"><thead><tr><th></th>${days.map((d) => `<th class="${d === t ? "now" : ""}"><span>${wd(d)}</span><b class="num">${Number(d.slice(8))}</b></th>`).join("")}</tr></thead><tbody>
+    <div class="scroll"><table class="lvt"><thead><tr><th></th>${days.map((d) => { const e = eidOf(d), rm = hijri(d)[0] === 9; return `<th class="${d === t ? "now" : ""}${e ? " eid" : rm ? " ram" : ""}"${e ? ` title="${esc(e)}"` : ""}><span>${wd(d)}</span><b class="num">${Number(d.slice(8))}</b><span>${e ? offIcon(d) : rm ? "🌙" : "&nbsp;"}</span></th>`; }).join("")}</tr></thead><tbody>
     <tr class="ld"><td>${L("الحجوزات", "Bookings")}</td>${info.map((x) => `<td class="${x.gaps.length ? "gap" : ""}"><span class="num">${x.n || ""}</span></td>`).join("")}</tr>
     ${X.people.map((p) => `<tr><td><b>${esc(p.name)}</b>${role(p) ? `<div class="hint">${role(p)}</div>` : ""}</td>${days.map((d, i) => { const o = info[i].on.find((x) => x.worker === p.id), c = info[i].on.find((x) => x.cover === p.id); return `<td>${o ? `<button class="lc" style="background:${LEAVE_C[o.kind]}" data-lv="${o.id}" aria-label="${esc(`${p.name} ${LEAVE_K[o.kind]} ${d}`)}"></button>` : `<button class="lc e ${c ? "c" : ""}" data-lc="${p.id}|${d}" aria-label="${esc(`${p.name} ${d}${c ? " " + L("يغطي", "covers") : ""}`)}">${c ? L("يغطي", "cover") : ""}</button>`}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
-    <div class="glegend" style="margin:10px 16px 0">${Object.keys(LEAVE_K).map((k) => `<span><i style="background:${LEAVE_C[k]}"></i>${LEAVE_K[k]}</span>`).join("")}</div></div>`;
+    <div class="glegend" style="margin:10px 16px 0">${Object.keys(LEAVE_K).map((k) => `<span><i style="background:${LEAVE_C[k]}"></i>${LEAVE_K[k]}</span>`).join("")}${days.some((d) => hijri(d)[0] === 9 && !eidOf(d)) ? `<span>🌙 ${L("رمضان", "Ramadan")}</span>` : ""}${[...new Set(days.filter(eidOf).map((d) => `${offIcon(d)} ${eidOf(d)}`))].map((e) => `<span>${e}</span>`).join("")}</div></div>`;
   const row = (x) => `<button class="flag" data-lv="${x.id}"><i class="ldot" style="background:${LEAVE_C[x.kind]}"></i><span><b>${esc(leaveName(x.worker))}</b> · ${LEAVE_K[x.kind]}<br><span class="hint">${x.cover ? L(`يغطي ${esc(leaveName(x.cover))}`, `Covered by ${esc(leaveName(x.cover))}`) : L("بدون تغطية", "No cover")}</span></span><span class="sub" style="text-align:end">${esc(dayLabel(x.from))}<br>${nDays(daysOf(x.from, x.to))}</span></button>`;
   const next = X.rows.filter((x) => x.to >= t).sort((a, b) => (a.from < b.from ? -1 : 1)), past = X.rows.filter((x) => x.to < t).sort((a, b) => (a.from > b.from ? -1 : 1));
   const y = t.slice(0, 4), sum = (xs) => xs.reduce((n, x) => { const a = x.from < y + "-01-01" ? y + "-01-01" : x.from, b = x.to > y + "-12-31" ? y + "-12-31" : x.to; return a > b ? n : n + daysOf(a, b); }, 0);
   const tot = X.people.map((p) => ({ p, off: sum(X.rows.filter((x) => x.worker === p.id)), cov: sum(X.rows.filter((x) => x.cover === p.id)) }));
   $("#lvBody").innerHTML = (gaps.length ? `<div class="card" style="border-color:var(--danger)"><h3 data-k="gaps">${L("يحتاج تغطية", "Needs cover")} <span class="pill bad num">${gaps.length}</span></h3>${gapRows(gaps)}</div>` : "") + grid + `<div class="pgrid"><div class="card"><h3>${L("الحالية والقادمة", "Current and coming")}</h3>${next.length ? next.map(row).join("") : `<div class="meta">${L("لا توجد إجازات", "No leaves")}</div>`}${past.length ? `<details class="pfold"><summary><b>${L("السابقة", "Past")}</b> <span class="pill off num">${past.length}</span></summary>${past.map(row).join("")}</details>` : ""}</div>
-    <div class="card"><h3>${L("أيام", "Days in")} <span class="num">${y}</span></h3><table class="mt"><thead><tr><th></th><th>${L("إجازة", "Off")}</th><th>${L("تغطية", "Cover")}</th></tr></thead><tbody>${tot.map((x) => `<tr><td>${esc(x.p.name)}</td><td class="num">${x.off}</td><td class="num">${x.cov}</td></tr>`).join("")}</tbody></table></div></div>`;
+    <div>${balCard()}<div class="card"><h3>${L("أيام", "Days in")} <span class="num">${y}</span></h3><table class="mt"><thead><tr><th></th><th>${L("إجازة", "Off")}</th><th>${L("تغطية", "Cover")}</th></tr></thead><tbody>${tot.map((x) => `<tr><td>${esc(x.p.name)}</td><td class="num">${x.off}</td><td class="num">${x.cov}</td></tr>`).join("")}</tbody></table></div></div></div>`;
   foldable($("#lvBody"), "leave");
 }
 function editLeave(x) {
@@ -947,7 +1008,8 @@ function editLeave(x) {
     if (!f.worker || !f.from || !f.to || f.to < f.from || daysOf(f.from, f.to) > 120) return (box.innerHTML = "");
     const rows = [...X.rows.filter((y) => y.id !== x.id), { ...f, id: "new" }], a = f.from < today() ? today() : f.from, team = S.members.find((m) => m.worker_id === f.worker)?.staff_id, mgr = managers().some((m) => m.worker_id === f.worker);
     const hit = X.visits.filter((v) => v.date >= a && v.date <= f.to && (mgr || v.team === team)), gaps = a <= f.to ? leaveGaps(a, f.to, rows) : [];
-    box.innerHTML = `<div class="meta">${nDays(daysOf(f.from, f.to))} · ${hit.length ? `${nBook(hit.length)} <span class="hint num">${hit.slice(0, 12).map((v) => "#" + v.no).join(" ")}${hit.length > 12 ? " +" + (hit.length - 12) : ""}</span>` : L("ما فيه حجوزات", "No bookings")}</div>${gapRows(gaps)}`;
+    const who = X.people.find((p) => p.id === f.worker), bal = f.kind === "annual" ? balance(who, f.to.slice(0, 7), rows) : null, wk = workDays(f.from, f.to);
+    box.innerHTML = `${bal ? `<div class="lgap"${bal.left < 0 ? "" : ' style="border:0;padding-bottom:0"'}>${bal.left < 0 ? "<b>⚠️</b> " : ""}${L(`أيام العمل <strong class="num">${wk}</strong> · المستحق وقتها <strong class="num">${dayN(bal.all)}</strong> · الباقي بعدها <strong class="num">${dayN(bal.left)}</strong>`, `Working days <strong class="num">${wk}</strong> · earned by then <strong class="num">${dayN(bal.all)}</strong> · left after it <strong class="num">${dayN(bal.left)}</strong>`)}</div>` : ""}<div class="meta">${nDays(daysOf(f.from, f.to))} · ${hit.length ? `${nBook(hit.length)} <span class="hint num">${hit.slice(0, 12).map((v) => "#" + v.no).join(" ")}${hit.length > 12 ? " +" + (hit.length - 12) : ""}</span>` : L("ما فيه حجوزات", "No bookings")}</div>${gapRows(gaps)}`;
   };
   form.oninput = form.onchange = pre; pre();
 }
@@ -1008,7 +1070,7 @@ async function viewCal() {
     for (let i = 0; i < 7; i++) {
       const d = addDays(from, i);
       const dayV = live.filter((x) => x.date === d).sort((a, b) => String(a.time || "99").localeCompare(String(b.time || "99")));
-      html += `<div class="cday ${dayV.length ? "" : "closed"}" data-cd="${d}"><h4>${esc(dayLabel(d))}<small>${dayV.length ? `${dayV.length} ${L(`مواعيد`, `bookings`)}` : L(`ما فيه مواعيد`, `No bookings`)}</small></h4>
+      html += `<div class="cday ${dayV.length ? "" : "closed"}" data-cd="${d}"><h4>${esc(dayLabel(d))}${dayTag(d)}<small>${dayV.length ? `${dayV.length} ${L(`مواعيد`, `bookings`)}` : L(`ما فيه مواعيد`, `No bookings`)}</small></h4>
         ${dayV.length ? `<div class="cgrid">${dayV.map((v) => { const s = secOf(v.sectionId); return `<button class="slot" data-visit="${v.id}"><b class="t">${time12(v.time)}</b><span style="font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((s?.emoji ? s.emoji + " " : "") + v.customer)}</span><span>${pillOf(v)}</span></button>`; }).join("")}</div>` : ""}</div>`;
     }
     $("#cal").innerHTML = html;
@@ -1040,7 +1102,7 @@ async function viewCal() {
     }).join("") + (edit && d >= today() ? `<button class="slot addt" data-addt="${d}"><b class="t">＋</b><span>${L(`إضافة موعد`, `Add time`)}</span></button>` : "");
     const rest = dayV.filter((x) => !shown.has(x.id));
     const free = ts.filter((x) => x.state === "free" && !isPast(x.t)).length;
-    html += `<div class="cday ${ts.length || rest.length || edit ? "" : "closed"}" data-cd="${d}"><h4>${esc(dayLabel(d))}<small>${ts.length ? (free ? `${free} ${L(`متاح`, `available`)}` : L("مكتمل", "Fully booked")) : L("لا مواعيد لهذا القسم", "No times for this section")}</small></h4>
+    html += `<div class="cday ${ts.length || rest.length || edit ? "" : "closed"}" data-cd="${d}"><h4>${esc(dayLabel(d))}${dayTag(d)}<small>${ts.length ? (free ? `${free} ${L(`متاح`, `available`)}` : L("مكتمل", "Fully booked")) : L("لا مواعيد لهذا القسم", "No times for this section")}</small></h4>
       ${tiles ? `<div class="cgrid">${tiles}</div>` : ""}
       ${rest.length ? `<div class="cother">${L(`حجوزات أخرى في اليوم:`, `Other bookings on this day:`)} ${rest.map((x) => `<button data-visit="${x.id}">${time12(x.time)} ${esc(x.customer)}${secOf(x.sectionId) ? " (" + esc(secName(secOf(x.sectionId))) + ")" : ""}</button>`).join(L("، ", ", "))}</div>` : ""}</div>`;
   }
