@@ -152,6 +152,14 @@ tr:last-child td{border-bottom:0}
 .flag{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);width:100%;background:none;border-inline:0;border-top:0;text-align:start}
 .flag:last-child{border-bottom:0}
 .flag:hover{background:var(--mist)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
+.pfold{border-bottom:1px solid var(--line)}.pfold:last-child{border-bottom:0}.pfold>summary{display:flex;align-items:center;gap:8px;padding:11px 0;cursor:pointer;list-style:none}.pfold>summary::-webkit-details-marker{display:none}.pfold>summary .pill{margin-inline-start:auto}
+.plg{display:grid;grid-template-columns:72px 1fr auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.plg:last-child{border-bottom:0}
+.lgap{padding:8px 0;border-bottom:1px solid var(--line)}.lgap:last-of-type{border-bottom:0}.lgap b{color:var(--danger)}
+.lcal{font-size:13.5px;color:var(--muted);margin:-4px 0 8px}.lcal.bad{color:var(--danger);font-weight:500}
+.lvt{width:max-content;min-width:100%}.lvt th,.lvt td{padding:4px 2px;text-align:center;border-bottom:1px solid var(--line);vertical-align:middle}.lvt th span{display:block;font-size:11px}.lvt th b{color:var(--ink);font-weight:600}.lvt th.now b{background:var(--gold);color:#14211B;border-radius:999px;padding:0 7px}
+.lvt td:first-child,.lvt th:first-child{position:sticky;inset-inline-start:0;background:var(--paper);text-align:start;padding-inline:16px 10px;white-space:nowrap;z-index:1}.lvt .hint{font-size:12px}.lvt .ld td{color:var(--muted);font-size:13.5px}.lvt .ld td.gap{background:var(--danger-soft);color:var(--danger);font-weight:600}
+.lc{display:block;width:38px;height:32px;border:0;border-radius:6px;padding:0;margin:auto}.lc.e{background:var(--mist);border:1px dashed var(--line);font-size:11px;color:var(--gold-ink)}.lc.e.c{background:var(--gold-soft);border-style:solid}.ldot{width:10px;height:10px;border-radius:50%;flex:none}.plg>.tm{color:var(--muted);font-size:13.5px}
 details.card>summary{cursor:pointer}
 .flag .sub{color:var(--muted);font-size:13.5px;margin-inline-start:auto;white-space:nowrap}
 .ex .dl{border:1px solid var(--line);background:var(--paper);border-radius:8px;width:30px;height:28px;padding:0;line-height:1;cursor:pointer}
@@ -373,6 +381,12 @@ const secName = (s) => (EN && s?.name_en) || s?.name_ar || "";
 const prodName = (p) => (EN && p?.name_en) || p?.name_ar || "";
 // the server's messages, in English for the English page
 const ERR_EN = {
+  "له إجازة مسجلة في نفس الأيام": "This person already has a leave on those days",
+  "تاريخ النهاية قبل البداية": "The end date is before the start",
+  "البديل نفس الشخص الغايب": "The cover is the same person",
+  "حدد التاريخ": "Please choose the dates",
+  "هذا التعديل لصاحب صلاحية المالية": "Only accounts with finance access can change this",
+  "الأداء لصاحب صلاحية إدارة الدخول": "Only accounts with sign-in admin access can open this",
   "تعذر الاتصال. تحقق من الإنترنت وحاول مرة ثانية.": "Unable to connect. Please check your internet connection and try again.",
   "انتهت الجلسة": "Your session has expired",
   "رد غير مفهوم من الخادم": "The server returned an unexpected response",
@@ -602,15 +616,17 @@ function pulseDraw() { const i = $(".brand i"); if (i) i.innerHTML = L("منصة
 
 // ---------- shell ----------
 // the main lists, each with its parts
-const NAVG = [["today", L("اليوم", "Today"), ["today"]], ["book", L("الحجز", "Bookings"), ["orders", "cal", "sections"]], ["team", L("الفريق", "Team"), ["team", "exec"]], ["more", L("المزيد", "More"), ["faq"]]];
-const SUBL = { orders: L("الحجوزات", "Bookings"), cal: L("التقويم", "Calendar"), sections: L("الأقسام والمواعيد", "Sections and schedules"), team: L("الفرق والأعضاء", "Teams and members"), exec: L("سجل التنفيذ", "Service log"), faq: L("الردود الجاهزة", "Saved replies") };
+const NAVG = [["today", L("اليوم", "Today"), ["today"]], ["book", L("الحجز", "Bookings"), ["orders", "cal", "sections"]], ["team", L("الفريق", "Team"), ["perf", "leave", "exec", "team"]], ["more", L("المزيد", "More"), ["faq"]]];
+const SUBL = { orders: L("الحجوزات", "Bookings"), cal: L("التقويم", "Calendar"), sections: L("الأقسام والمواعيد", "Sections and schedules"), perf: L("الأداء", "Performance"), leave: L("الإجازات", "Leaves"), team: L("الفرق", "Teams"), exec: L("سجل التنفيذ", "Service log"), faq: L("الردود الجاهزة", "Saved replies") };
+// performance shows only to a sign-in admin
+const subsOk = (g) => g[2].filter((k) => k !== "perf" || S.admin);
 const grpOf = (t) => NAVG.find((g) => g[2].includes(t)) || NAVG[0];
 function shell() {
   $("#app").innerHTML = `<header class="top"><div class="brand"><b>${L(`دارك`, `Darak`)}</b><span>${L(`لراحة بالك وأكثر`, `Peace of mind, and more`)}</span><i>${L(`منصة العمليات`, `Operations platform`)}${pulseText()}</i>${visitsBtn()}${themeBtn()}${langBtn()}</div>
     <nav class="tabs" role="tablist">${NAVG.map(([k, t, subs]) => `<button role="tab" data-grp="${k}" aria-selected="${subs.includes(S.tab)}"${k === "more" ? ' style="font-size:.8em;opacity:.75"' : ""}>${t}</button>`).join("")}</nav>
-    ${grpOf(S.tab)[2].length > 1 || grpOf(S.tab)[0] === "more" ? `<nav class="subs">${grpOf(S.tab)[2].map((k) => `<button data-tab="${k}" aria-pressed="${S.tab === k}">${SUBL[k]}</button>`).join("")}</nav>` : ""}</header><main id="view"></main>`;
+    ${grpOf(S.tab)[2].length > 1 || grpOf(S.tab)[0] === "more" ? `<nav class="subs">${subsOk(grpOf(S.tab)).map((k) => `<button data-tab="${k}" aria-pressed="${S.tab === k}">${SUBL[k]}</button>`).join("")}</nav>` : ""}</header><main id="view"></main>`;
   // a main list opens on the part last used in it; its parts sit on the second row
-  $("nav.tabs").onclick = (e) => { const b = e.target.closest("[data-grp]"); if (!b) return; const g = NAVG.find((x) => x[0] === b.dataset.grp); S.tab = g[2].includes(S.lastSub[g[0]]) ? S.lastSub[g[0]] : g[2][0]; shell(); render(); };
+  $("nav.tabs").onclick = (e) => { const b = e.target.closest("[data-grp]"); if (!b) return; const g = NAVG.find((x) => x[0] === b.dataset.grp); const ok = subsOk(g); S.tab = ok.includes(S.lastSub[g[0]]) ? S.lastSub[g[0]] : ok[0]; shell(); render(); };
   const sn = $("nav.subs");
   if (sn) sn.onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { S.tab = b.dataset.tab; shell(); render(); } };
   S.lastSub[grpOf(S.tab)[0]] = S.tab;
@@ -632,7 +648,7 @@ const BOOT_KEY = "darak_ops_boot";
 const VIEW_KEY = "darak_ops_view";
 function keptView(k) { try { return JSON.parse(localStorage.getItem(VIEW_KEY) || "{}")[k] ?? null; } catch { return null; } }
 function keepView(k, data) { try { const c = JSON.parse(localStorage.getItem(VIEW_KEY) || "{}"); c[k] = data; localStorage.setItem(VIEW_KEY, JSON.stringify(c)); } catch {} }
-const bootOf = (r) => ({ sections: r.sections || [], products: r.products || [], brands: r.brands || [], staff: r.staff || [], members: r.members || [], settings: r.settings || {}, fin: r.fin === true });
+const bootOf = (r) => ({ sections: r.sections || [], products: r.products || [], brands: r.brands || [], staff: r.staff || [], members: r.members || [], settings: r.settings || {}, fin: r.fin === true, admin: r.admin === true });
 function keptBoot() {
   try { const c = JSON.parse(localStorage.getItem(BOOT_KEY) || "null"); return c && Array.isArray(c.sections) && Array.isArray(c.products) ? bootOf(c) : null; } catch { return null; }
 }
@@ -657,7 +673,7 @@ async function boot() {
   pulseDraw();
   if (!kept) { shell(); render(); }
   // the kept copy was out of date: redraw the screens built from it, unless a form is open or the screen has moved on
-  else if (changed && ["cal", "sections", "team"].includes(S.tab) && !$("#dlg").open) render();
+  else if (changed && ["cal", "sections", "team", "leave"].includes(S.tab) && !$("#dlg").open) render();
   // an order opened from finance: /#v=<order id>
   const vl = /^#v=([0-9a-f-]{36})$/i.exec(location.hash);
   if (vl) {
@@ -673,7 +689,7 @@ async function reload() {
   if (r.ok) useBoot(r);
   render();
 }
-function render() { ({ today: viewToday, cal: viewCal, orders: viewOrders, sections: viewSections, team: viewTeam, exec: viewExec, faq: viewFaq })[S.tab](); }
+function render() { ({ today: viewToday, cal: viewCal, orders: viewOrders, sections: viewSections, team: viewTeam, perf: viewPerf, leave: viewLeave, exec: viewExec, faq: viewFaq })[S.tab](); }
 
 // ---------- today: the day at a glance ----------
 // the today page counts visits in four groups; a section outside them is counted in the total only
@@ -683,7 +699,7 @@ const VISIT_GROUPS = [
   { key: "ac", name: L("التكييف", "Air conditioning"), icon: "❄️", secs: ["ac"] },
   { key: "heater", name: L("السخان", "Water heaters"), icon: "🔥", secs: ["heater"] },
 ];
-const TODAY_CALLS = [{ op: "today" }, { op: "visits.list", scope: "open" }];
+const TODAY_CALLS = [{ op: "today" }, { op: "visits.list", scope: "open" }, { op: "leave.get" }];
 // the figures and the reminder cards fold away on the today page; folded until opened, and kept so on this device
 const foldKey = (k) => (k === "rem" ? "darak_today_fold" : "darak_today_fold_" + k);
 const folded = (k) => { try { return localStorage.getItem(foldKey(k)) !== "0"; } catch { return true; } };
@@ -695,6 +711,7 @@ async function viewToday() {
     if (e.target.closest("#rbOpen")) return rebookDlg();
     if (e.target.closest("#rmOpen")) return remindDlg();
     if (e.target.closest("#raCard")) return reportAutoDlg();
+    if (e.target.closest("#lvOpen")) { S.tab = "leave"; shell(); return render(); }
     const dc = e.target.closest("[data-dcol]");
     if (dc) { S.todayCol = dc.dataset.dcol; v.querySelectorAll("[data-dcol]").forEach((b) => b.setAttribute("aria-pressed", String(b === dc))); v.querySelectorAll("[data-col]").forEach((c) => c.classList.toggle("on", c.dataset.col === S.todayCol)); return; }
     const wd = e.target.closest("[data-wd]");
@@ -704,8 +721,9 @@ async function viewToday() {
   };
   const kept = keptView("today");
   if (kept?.day === today()) drawToday(kept.r, kept.o, false);
-  const [r, o] = await (S.todayFirst || batch(TODAY_CALLS));
+  const [r, o, lv] = await (S.todayFirst || batch(TODAY_CALLS));
   S.todayFirst = null;
+  if (lv?.ok) S.leave = { ...lv, at: Date.now() };
   if (S.tab !== "today" || !$("#tbody")) return;
   if (!r.ok) { if (kept?.day !== today()) $("#tbody").innerHTML = `<div class="empty">${esc(r.error || L("تعذر التحميل", "Unable to load"))}</div>`; return; }
   keepView("today", { day: today(), r, o: o && o.ok ? o : null });
@@ -741,6 +759,7 @@ function drawToday(r, o, cards) {
     <div class="kpis kp4">
       ${VISIT_GROUPS.map((g) => kpi(inGroup(live, g), `${g.icon} ${esc(g.name)} ${L(`اليوم`, `today`)}`, `${L(`خلال 7 أيام:`, `Next 7 days:`)} ${inGroup(week, g)}`)).join("")}
     </div></details>
+    <div id="lvToday"></div>
     ${wait.length ? `<p class="notice">⚠ ${L(`${wait.length === 1 ? "طلب واحد" : wait.length + " طلبات"} بانتظار التأكيد. افتح الطلب وأكّد الدفع أو الاشتراك.`, `${wait.length === 1 ? "One order is" : wait.length + " orders are"} awaiting confirmation. Open the order and confirm the payment or the subscription.`)}</p><div class="list" style="margin-bottom:14px">${wait.map((x) => rowVisit(x).replace('<span class="t">', `<span class="t">${x.date && x.date !== today() ? esc(dayLabel(x.date).split(L("، ", ", ")).pop()) + "<br>" : ""}`)).join("")}</div>` : ""}
     <div class="chips dsw">${[["today", L("اليوم", "Today")], ["tmr", L("بكرة", "Tomorrow")]].map(([k, t]) => `<button class="chip" data-dcol="${k}" aria-pressed="${S.todayCol === k}">${t} <span class="num cn">${k === "today" ? live.length : tmr.length}</span></button>`).join("")}</div>
     <div class="dcols">
@@ -750,6 +769,7 @@ function drawToday(r, o, cards) {
     <div class="day" style="margin-top:18px">${L(`الأيام الجاية (`, `The coming days (`)}${week.length - tmr.length})${o && !o.ok ? L(" · تعذر التحميل", " · unable to load") : ""}</div>
     <div class="list">${days.slice(1).map((x) => `<div class="wrow${x.list.length ? " wopen" : " none"}" ${x.list.length ? `data-wd="${x.d}" role="button" tabindex="0"` : ""}><span>${esc(dayLabel(x.d))}</span><b class="num">${x.list.length}</b>${x.list.length ? `<small>${esc(parts(x.list))}</small>` : ""}</div>${x.list.length ? `<div class="wvis" data-wv="${x.d}" hidden><div class="list cards">${x.list.slice().sort((a, b) => ((a.time || "") > (b.time || "") ? 1 : -1)).map(rowVisit).join("")}</div></div>` : ""}`).join("")}</div>`;
   document.querySelectorAll("#tbody [data-fold]").forEach((el) => (el.ontoggle = () => { try { localStorage.setItem(foldKey(el.dataset.fold), el.open ? "0" : "1"); } catch {} }));
+  todayLeave();
   if (!cards) return;
   rebookCard();
   remindCard();
@@ -825,6 +845,123 @@ async function rebookCard() {
     `${L("مستحق:", "Due:")} <span class="num">${(r.due || []).length}</span> · ${L("ما حجزوا:", "Not booked:")} <span class="num">${late}</span>${(r.stopped || []).length ? ` · ${L("ما تجاوبوا:", "No response:")} <span class="num">${r.stopped.length}</span>` : ""}`);
 }
 
+// ---------- leaves and cover: a plan to look at. It changes no booking, no time, no team and not the bot; it only shows where a day is left uncovered ----------
+const LEAVE_K = { annual: L("سنوية", "Annual"), sick: L("مرضية", "Sick"), rest: L("راحة", "Rest"), other: L("أخرى", "Other") };
+const LEAVE_C = { annual: "var(--green-2)", sick: "var(--warn)", rest: "var(--sky)", other: "var(--muted)" };
+async function leaveLoad(fresh) {
+  if (S.leave && !fresh && Date.now() - S.leave.at < 120000) return S.leave;
+  const r = await api("leave.get");
+  if (r.ok) S.leave = { ...r, at: Date.now() };
+  return r;
+}
+const leaveName = (id) => (S.leave?.people || []).find((p) => p.id === id)?.name || "—";
+const daysOf = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1;
+const nDays = (n) => L(n === 1 ? "يوم واحد" : n === 2 ? "يومين" : `<bdi class="num">${n}</bdi> ${n < 11 ? "أيام" : "يوم"}`, pl(n, "day", "days"));
+const nBook = (n) => L(n === 1 ? "حجز واحد" : n === 2 ? "حجزين" : `<bdi class="num">${n}</bdi> ${n < 11 ? "حجوزات" : "حجز"}`, pl(n, "booking", "bookings"));
+// one day: who is off, who covers, and what is wrong. rows can be the saved ones or those of a form not saved yet
+function leaveDay(d, rows = S.leave?.rows || []) {
+  const on = rows.filter((x) => x.from <= d && x.to >= d), off = new Set(on.map((x) => x.worker)), vs = (S.leave?.visits || []).filter((x) => x.date === d), gaps = [], seen = new Set();
+  const busy = (team) => vs.filter((x) => x.team === team), nos = (xs) => xs.map((x) => x.no);
+  const memOf = (id) => S.members.find((m) => m.worker_id === id);
+  // why a cover does not work that day, if it does not
+  const bad = (x, team) => {
+    if (!x.cover) return "none";
+    if (off.has(x.cover)) return "off";
+    const own = memOf(x.cover)?.staff_id;
+    if (own && own !== team && busy(own).length) return "busy";
+    return on.some((y) => y !== x && y.cover === x.cover && (memOf(y.worker)?.staff_id || "") !== team && busy(memOf(y.worker)?.staff_id).length) ? "busy" : "";
+  };
+  const say = (k, x, who) => (k === "off" ? L(`${who} غايب، والبديل ${leaveName(x.cover)} غايب معه`, `${who} is off, and so is the cover, ${leaveName(x.cover)}`) : k === "busy" ? L(`${who} غايب، والبديل ${leaveName(x.cover)} على فريق ثاني`, `${who} is off, and the cover, ${leaveName(x.cover)}, is on another team`) : L(`${who} غايب وما فيه تغطية`, `${who} is off with no cover`));
+  for (const t of S.staff) {
+    const mine = busy(t.id), mem = S.members.filter((m) => m.staff_id === t.id), gone = on.filter((x) => mem.some((m) => m.worker_id === x.worker));
+    if (!mine.length || !gone.length) continue;
+    const lead = gone.find((x) => mem.some((m) => m.leader && m.worker_id === x.worker)), k = lead ? bad(lead, t.id) : "";
+    if (k) { seen.add(lead.worker); gaps.push({ t: say(k, lead, L(`القائد ${leaveName(lead.worker)}`, `The leader, ${leaveName(lead.worker)},`)), nos: nos(mine) }); }
+    else if (!lead) {
+      const open = gone.filter((x) => bad(x, t.id));
+      if (gone.length === mem.length && open.length === gone.length) gaps.push({ t: L(`${t.name} كله غايب`, `All of ${t.name} is off`), nos: nos(mine) });
+      else for (const x of open) if (x.cover) gaps.push({ t: say(bad(x, t.id), x, leaveName(x.worker)), nos: nos(mine) });
+    }
+  }
+  for (const m of managers()) {
+    const x = m.worker_id && !seen.has(m.worker_id) && on.find((y) => y.worker === m.worker_id), k = x && vs.length ? bad(x, "") : "";
+    if (k) gaps.push({ t: say(k, x, L(`المدير ${leaveName(x.worker)}`, `The manager, ${leaveName(x.worker)},`)), nos: nos(vs) });
+  }
+  return { on, gaps, n: vs.length };
+}
+const leaveGaps = (from, to, rows) => { const out = []; for (let d = from; d <= to; d = addDays(d, 1)) { const x = leaveDay(d, rows); if (x.gaps.length) out.push({ d, gaps: x.gaps }); } return out; };
+const gapRows = (list) => list.map((x) => `<div class="lgap"><b>⚠️ ${esc(dayLabel(x.d))}</b>${x.gaps.map((g) => `<div>${esc(g.t)} · ${nBook(g.nos.length)} <span class="hint num">${g.nos.map((n) => "#" + n).join(" ")}</span></div>`).join("")}</div>`).join("");
+const offText = (on) => on.map((x) => `${esc(leaveName(x.worker))}${x.cover ? L(` (يغطي ${esc(leaveName(x.cover))})`, ` (covered by ${esc(leaveName(x.cover))})`) : ""}`).join(L("، ", ", "));
+async function viewLeave(fresh) {
+  const v = $("#view");
+  v.innerHTML = `<div class="bar"><h2>${L(`الإجازات والتغطية`, `Leaves and cover`)}</h2><button class="btn" id="lvAdd">${L(`إجازة جديدة`, `New leave`)}</button></div><div id="lvBody"><div class="empty">${L(`جاري التحميل…`, `Loading…`)}</div></div>`;
+  v.onclick = (e) => {
+    if (e.target.id === "lvAdd") return editLeave({});
+    const g = e.target.closest("[data-go]"); if (g) { S.lvFrom = addDays(S.lvFrom || today(), Number(g.dataset.go)); return leaveDraw(); }
+    const r = e.target.closest("[data-lv]"); if (r) return editLeave(S.leave.rows.find((x) => x.id === r.dataset.lv));
+    const c = e.target.closest("[data-lc]"); if (c) { const [w, d] = c.dataset.lc.split("|"); return editLeave({ worker: w, from: d, to: d }); }
+  };
+  const r = await leaveLoad(fresh !== false);
+  if (S.tab !== "leave" || !$("#lvBody")) return;
+  if (!r.ok && !r.at) return ($("#lvBody").innerHTML = `<div class="empty">${esc(r.error || L("تعذر التحميل", "Unable to load"))}</div>`);
+  leaveDraw();
+}
+function leaveDraw() {
+  const X = S.leave, t = today(), from = S.lvFrom || t, days = Array.from({ length: 14 }, (_, i) => addDays(from, i)), last = addDays(t, 60);
+  const gaps = leaveGaps(t, last), D = EN ? ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] : ["أحد", "اثن", "ثلا", "أرب", "خمي", "جمع", "سبت"], wd = (d) => D[new Date(d + "T12:00:00Z").getUTCDay()];
+  const info = days.map((d) => leaveDay(d));
+  const role = (p) => { const m = S.members.find((x) => x.worker_id === p.id); return managers().some((x) => x.worker_id === p.id) ? L("مدير", "Manager") : m?.leader ? L("القائد", "Leader") : ""; };
+  // the plan: two weeks across, each person a row, and the day's bookings on top; an empty cell opens a new leave for that person and day
+  const grid = `<div class="card" style="padding-inline:0"><div class="week" style="padding-inline:16px;margin-bottom:8px"><button class="btn quiet" data-go="-14">${L(`السابق`, `Previous`)}</button><b>${esc(dayLabel(days[0]))} ${L(`إلى`, `to`)} ${esc(dayLabel(days[13]))}</b><button class="btn quiet" data-go="14">${L(`التالي`, `Next`)}</button></div>
+    <div class="scroll"><table class="lvt"><thead><tr><th></th>${days.map((d) => `<th class="${d === t ? "now" : ""}"><span>${wd(d)}</span><b class="num">${Number(d.slice(8))}</b></th>`).join("")}</tr></thead><tbody>
+    <tr class="ld"><td>${L("الحجوزات", "Bookings")}</td>${info.map((x) => `<td class="${x.gaps.length ? "gap" : ""}"><span class="num">${x.n || ""}</span></td>`).join("")}</tr>
+    ${X.people.map((p) => `<tr><td><b>${esc(p.name)}</b>${role(p) ? `<div class="hint">${role(p)}</div>` : ""}</td>${days.map((d, i) => { const o = info[i].on.find((x) => x.worker === p.id), c = info[i].on.find((x) => x.cover === p.id); return `<td>${o ? `<button class="lc" style="background:${LEAVE_C[o.kind]}" data-lv="${o.id}" aria-label="${esc(`${p.name} ${LEAVE_K[o.kind]} ${d}`)}"></button>` : `<button class="lc e ${c ? "c" : ""}" data-lc="${p.id}|${d}" aria-label="${esc(`${p.name} ${d}${c ? " " + L("يغطي", "covers") : ""}`)}">${c ? L("يغطي", "cover") : ""}</button>`}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
+    <div class="glegend" style="margin:10px 16px 0">${Object.keys(LEAVE_K).map((k) => `<span><i style="background:${LEAVE_C[k]}"></i>${LEAVE_K[k]}</span>`).join("")}</div></div>`;
+  const row = (x) => `<button class="flag" data-lv="${x.id}"><i class="ldot" style="background:${LEAVE_C[x.kind]}"></i><span><b>${esc(leaveName(x.worker))}</b> · ${LEAVE_K[x.kind]}<br><span class="hint">${x.cover ? L(`يغطي ${esc(leaveName(x.cover))}`, `Covered by ${esc(leaveName(x.cover))}`) : L("بدون تغطية", "No cover")}</span></span><span class="sub" style="text-align:end">${esc(dayLabel(x.from))}<br>${nDays(daysOf(x.from, x.to))}</span></button>`;
+  const next = X.rows.filter((x) => x.to >= t).sort((a, b) => (a.from < b.from ? -1 : 1)), past = X.rows.filter((x) => x.to < t).sort((a, b) => (a.from > b.from ? -1 : 1));
+  const y = t.slice(0, 4), sum = (xs) => xs.reduce((n, x) => { const a = x.from < y + "-01-01" ? y + "-01-01" : x.from, b = x.to > y + "-12-31" ? y + "-12-31" : x.to; return a > b ? n : n + daysOf(a, b); }, 0);
+  const tot = X.people.map((p) => ({ p, off: sum(X.rows.filter((x) => x.worker === p.id)), cov: sum(X.rows.filter((x) => x.cover === p.id)) }));
+  $("#lvBody").innerHTML = (gaps.length ? `<div class="card" style="border-color:var(--danger)"><h3>${L("يحتاج تغطية", "Needs cover")}</h3>${gapRows(gaps)}</div>` : "") + grid + `<div class="pgrid"><div class="card"><h3>${L("الحالية والقادمة", "Current and coming")}</h3>${next.length ? next.map(row).join("") : `<div class="meta">${L("لا توجد إجازات", "No leaves")}</div>`}${past.length ? `<details class="pfold"><summary><b>${L("السابقة", "Past")}</b> <span class="pill off num">${past.length}</span></summary>${past.map(row).join("")}</details>` : ""}</div>
+    <div class="card"><h3>${L("أيام", "Days in")} <span class="num">${y}</span></h3><table class="mt"><thead><tr><th></th><th>${L("إجازة", "Off")}</th><th>${L("تغطية", "Cover")}</th></tr></thead><tbody>${tot.map((x) => `<tr><td>${esc(x.p.name)}</td><td class="num">${x.off}</td><td class="num">${x.cov}</td></tr>`).join("")}</tbody></table></div></div>`;
+}
+function editLeave(x) {
+  const X = S.leave; if (!X) return;
+  const opt = (cur, empty) => `<option value="">${empty}</option>${X.people.map((p) => `<option value="${p.id}" ${p.id === cur ? "selected" : ""}>${esc(p.name)}</option>`).join("")}`;
+  const d = openDlg(x.id ? `${L("إجازة", "Leave")} ${leaveName(x.worker)}` : L("إجازة جديدة", "New leave"), `<label class="full">${L(`الشخص`, `Person`)}<select name="worker" required>${opt(x.worker, "—")}</select></label>
+    <label>${L(`من`, `From`)}<input type="date" name="from" required value="${esc(x.from || today())}"></label><label>${L(`إلى`, `To`)}<input type="date" name="to" required value="${esc(x.to || x.from || today())}"></label>
+    <label>${L(`النوع`, `Type`)}<select name="kind">${Object.entries(LEAVE_K).map(([k, t]) => `<option value="${k}" ${k === (x.kind || "annual") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+    <label>${L(`يغطي`, `Cover`)}<select name="cover">${opt(x.cover, L("بدون تغطية", "No cover"))}</select></label>
+    <label class="full">${L(`ملاحظة`, `Note`)}<input name="note" value="${esc(x.note || "")}"></label><div class="full" id="lvPre"></div>`,
+    `<button class="btn" value="save">${L(`حفظ`, `Save`)}</button>${x.id ? `<button class="btn danger" value="remove" formnovalidate>${L(`حذف`, `Delete`)}</button>` : ""}`, async (f, action) => {
+      if (action === "remove" && !confirm(L("حذف هذه الإجازة؟", "Delete this leave?"))) return "stay";
+      const r = action === "remove" ? await api("leave.remove", { id: x.id }) : await api("leave.save", { leave: { ...f, id: x.id || "" } });
+      if (r.ok) { toast(action === "remove" ? L("تم الحذف", "Deleted") : L("تم الحفظ", "Saved")); await leaveLoad(true); if (S.tab === "leave") leaveDraw(); }
+      return r;
+    });
+  // what the dates touch, before saving
+  const form = $("form", d), pre = () => {
+    const f = formData(form), box = $("#lvPre", d);
+    if (!f.worker || !f.from || !f.to || f.to < f.from || daysOf(f.from, f.to) > 120) return (box.innerHTML = "");
+    const rows = [...X.rows.filter((y) => y.id !== x.id), { ...f, id: "new" }], a = f.from < today() ? today() : f.from, team = S.members.find((m) => m.worker_id === f.worker)?.staff_id, mgr = managers().some((m) => m.worker_id === f.worker);
+    const hit = X.visits.filter((v) => v.date >= a && v.date <= f.to && (mgr || v.team === team)), gaps = a <= f.to ? leaveGaps(a, f.to, rows) : [];
+    box.innerHTML = `<div class="meta">${nDays(daysOf(f.from, f.to))} · ${hit.length ? `${nBook(hit.length)} <span class="hint num">${hit.slice(0, 12).map((v) => "#" + v.no).join(" ")}${hit.length > 12 ? " +" + (hit.length - 12) : ""}</span>` : L("ما فيه حجوزات", "No bookings")}</div>${gapRows(gaps)}`;
+  };
+  form.oninput = form.onchange = pre; pre();
+}
+// the day's absences on the calendar, and the gaps of the coming week on the today page
+async function calLeave() {
+  const r = await leaveLoad(); if (!r.ok && !r.at) return;
+  document.querySelectorAll("#cal [data-cd]").forEach((el) => {
+    if ($(".lcal", el)) return;
+    const x = leaveDay(el.dataset.cd), past = el.dataset.cd < today();
+    if (x.on.length) $("h4", el).insertAdjacentHTML("afterend", `<div class="lcal ${x.gaps.length && !past ? "bad" : ""}">${x.gaps.length && !past ? `⚠️ ${x.gaps.map((g) => esc(g.t)).join(" · ")}` : `🌴 ${L("غايب:", "Off:")} ${offText(x.on)}`}</div>`);
+  });
+}
+function todayLeave() {
+  const box = $("#lvToday"); if (!box || !S.leave) return;
+  const g = leaveGaps(today(), addDays(today(), 7));
+  box.innerHTML = g.length ? `<div class="card" style="border-color:var(--danger)">${gapRows(g)}<div class="acts"><button class="btn ghost" id="lvOpen">${L("فتح الإجازات", "Open leaves")}</button></div></div>` : "";
+}
 // ---------- booking calendar ----------
 const addDays = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
 async function viewCal() {
@@ -868,10 +1005,11 @@ async function viewCal() {
     for (let i = 0; i < 7; i++) {
       const d = addDays(from, i);
       const dayV = live.filter((x) => x.date === d).sort((a, b) => String(a.time || "99").localeCompare(String(b.time || "99")));
-      html += `<div class="cday ${dayV.length ? "" : "closed"}"><h4>${esc(dayLabel(d))}<small>${dayV.length ? `${dayV.length} ${L(`مواعيد`, `bookings`)}` : L(`ما فيه مواعيد`, `No bookings`)}</small></h4>
+      html += `<div class="cday ${dayV.length ? "" : "closed"}" data-cd="${d}"><h4>${esc(dayLabel(d))}<small>${dayV.length ? `${dayV.length} ${L(`مواعيد`, `bookings`)}` : L(`ما فيه مواعيد`, `No bookings`)}</small></h4>
         ${dayV.length ? `<div class="cgrid">${dayV.map((v) => { const s = secOf(v.sectionId); return `<button class="slot" data-visit="${v.id}"><b class="t">${time12(v.time)}</b><span style="font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((s?.emoji ? s.emoji + " " : "") + v.customer)}</span><span>${pillOf(v)}</span></button>`; }).join("")}</div>` : ""}</div>`;
     }
-    return ($("#cal").innerHTML = html);
+    $("#cal").innerHTML = html;
+    return calLeave();
   }
   if (!sec) return ($("#cal").innerHTML = `<div class="list"><div class="empty"><b>${L(`لا يوجد قسم له مواعيد`, `No section has appointment times`)}</b>${L(`فعّل المواعيد لقسم واحد على الأقل.`, `Enable appointment times for at least one section.`)}<br><button class="btn ghost" id="toSec" style="margin-top:10px">${L(`فتح الأقسام والمواعيد`, `Open sections and schedules`)}</button></div></div>`);
   const [r, c] = await batch([{ op: "visits.list", from, to }, { op: "cal.slots", sectionId: sec.id, from, to }]);
@@ -899,11 +1037,12 @@ async function viewCal() {
     }).join("") + (edit && d >= today() ? `<button class="slot addt" data-addt="${d}"><b class="t">＋</b><span>${L(`إضافة موعد`, `Add time`)}</span></button>` : "");
     const rest = dayV.filter((x) => !shown.has(x.id));
     const free = ts.filter((x) => x.state === "free" && !isPast(x.t)).length;
-    html += `<div class="cday ${ts.length || rest.length || edit ? "" : "closed"}"><h4>${esc(dayLabel(d))}<small>${ts.length ? (free ? `${free} ${L(`متاح`, `available`)}` : L("مكتمل", "Fully booked")) : L("لا مواعيد لهذا القسم", "No times for this section")}</small></h4>
+    html += `<div class="cday ${ts.length || rest.length || edit ? "" : "closed"}" data-cd="${d}"><h4>${esc(dayLabel(d))}<small>${ts.length ? (free ? `${free} ${L(`متاح`, `available`)}` : L("مكتمل", "Fully booked")) : L("لا مواعيد لهذا القسم", "No times for this section")}</small></h4>
       ${tiles ? `<div class="cgrid">${tiles}</div>` : ""}
       ${rest.length ? `<div class="cother">${L(`حجوزات أخرى في اليوم:`, `Other bookings on this day:`)} ${rest.map((x) => `<button data-visit="${x.id}">${time12(x.time)} ${esc(x.customer)}${secOf(x.sectionId) ? " (" + esc(secName(secOf(x.sectionId))) + ")" : ""}</button>`).join(L("، ", ", "))}</div>` : ""}</div>`;
   }
   $("#cal").innerHTML = html;
+  calLeave();
 }
 // one change to one day's times, then the calendar again
 async function setSlot(date, time, action, done) {
@@ -1680,17 +1819,16 @@ function editFaq(q) {
 
 // ---------- team ----------
 function viewTeam() {
-  // the sign-in page shows only to an email holding "admin" (the server refuses everyone else as well)
-  if (!S.me) { S.me = { spaces: [] }; api("auth.me").then((r) => { if (r.ok) { S.me = r; if (S.tab === "team") viewTeam(); } }); }
-  const admin = (S.me.spaces || []).includes("admin");
-  if (S.teamSeg === "login" && !admin) S.teamSeg = "teams";
+  // teams are for everyone here; managers and parties need finance, sign-in needs its own permission (the server refuses the rest as well)
+  if ((S.teamSeg === "login" && !S.admin) || (["mgrs", "res"].includes(S.teamSeg) && !S.fin)) S.teamSeg = "teams";
   const seg = S.teamSeg || "teams";
-  const SEGS = [["teams", L("الفرق", "Teams")], ["mgrs", L("المدراء", "Managers")], ["res", L("الجهات والأفراد", "Parties and people")], ...(admin ? [["login", L("🔐 الدخول", "🔐 Sign-in")]] : [])];
+  const SEGS = [["teams", L("الفرق", "Teams")], ...(S.fin ? [["mgrs", L("المدراء", "Managers")], ["res", L("الجهات والأفراد", "Parties and people")]] : []), ...(S.admin ? [["login", L("🔐 الدخول", "🔐 Sign-in")]] : [])];
   const add = { teams: `<button class="btn" id="addTeam">${L(`فريق جديد`, `New team`)}</button>`, mgrs: `<button class="btn" id="addMgr">${L(`إضافة مدير`, `Add manager`)}</button>`, login: "", res: `<button class="btn ghost" id="addWorker">${L(`إضافة فرد`, `Add person`)}</button><button class="btn" id="addParty">${L(`إضافة جهة`, `Add party`)}</button>` }[seg];
-  $("#view").innerHTML = `<div class="bar"><h2>${L(`الفريق`, `Team`)}</h2><div class="chips">${SEGS.map(([k, t]) => `<button class="chip" data-seg="${k}" aria-pressed="${seg === k}">${t}</button>`).join("")}</div>${add}</div><div id="teamBody"></div>`;
+  $("#view").innerHTML = `<div class="bar"><h2>${L(`الفريق`, `Team`)}</h2><div class="chips"${SEGS.length < 2 ? " hidden" : ""}>${SEGS.map(([k, t]) => `<button class="chip" data-seg="${k}" aria-pressed="${seg === k}">${t}</button>`).join("")}</div>${add}</div><div id="teamBody"></div>`;
   $("#view").onclick = (e) => {
     const sg = e.target.closest("[data-seg]");
     if (sg) { S.teamSeg = sg.dataset.seg; S.login = null; return viewTeam(); }
+    const tg = e.target.closest("[data-tog]"); if (tg) return toggleTeam(teamOf(tg.dataset.tog), tg);
     const t = e.target.closest("[data-team]"), a = e.target.closest("[data-addmem]"), m = e.target.closest("[data-mem]");
     const pf = e.target.closest("[data-pf]"), rl = e.target.closest("[data-role]");
     if (pf) { S.pf = pf.dataset.pf; return viewTeam(); }
@@ -1724,6 +1862,165 @@ function viewTeam() {
   if (seg === "login") return teamLogin();
   $("#teamBody").innerHTML = seg === "mgrs" ? teamMgrs() : seg === "res" ? teamRes() : teamTeams();
   if ($("#pq")) $("#pq").oninput = (e) => { S.pq = e.target.value; $("#pList").innerHTML = partyList(); };
+}
+// ---------- the team's performance (sign-in admins only; the server refuses everyone else) ----------
+// every figure comes from the team's own taps on the operations number; visits closed from the platform count as done but carry no times
+const PERF_LONG_H = 10;
+const pMed = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const pDur = (m) => { if (m == null) return "—"; const r = Math.round(m), h = Math.floor(r / 60), n = r % 60; return [h ? `<bdi class="num">${h}</bdi> ${L("س", "h")}` : "", n || !h ? `<bdi class="num">${n}</bdi> ${L("د", "min")}` : ""].filter(Boolean).join(" "); };
+const pRange = (k) => {
+  const t = today(), m = t.slice(0, 7), prevEnd = addDays(m + "-01", -1);
+  return k === "week" ? [addDays(t, -6), t, addDays(t, -13), addDays(t, -7)] : k === "prev" ? [prevEnd.slice(0, 7) + "-01", prevEnd, addDays(prevEnd.slice(0, 7) + "-01", -1).slice(0, 7) + "-01", addDays(prevEnd.slice(0, 7) + "-01", -1)] : [m + "-01", t, prevEnd.slice(0, 7) + "-01", prevEnd];
+};
+// each visit with its minutes: how late it was, the road, how long it took, and why it was late
+function perfRows(visits) {
+  const min = (a, b) => (Date.parse(a) - Date.parse(b)) / 60000;
+  const last = {};
+  return visits.map((x) => {
+    const start = `${x.date}T${x.time}:00+03:00`, key = x.team + x.date, prev = last[key];
+    const y = { ...x, start, late: x.arrived ? min(x.arrived, start) : null, road: x.onway && x.arrived && x.onway < x.arrived ? min(x.arrived, x.onway) : null, left: x.onway && x.arrived ? min(x.onway, start) : null, took: x.arrived && x.done && x.done > x.arrived ? min(x.done, x.arrived) : null };
+    if (y.late != null && y.late > ON_TIME_MIN) y.why = prev && min(prev, start) > -15 ? "prev" : y.left == null || y.road > 90 ? "none" : y.left > 0 ? "after" : "road";
+    if (x.done) last[key] = x.done;
+    return y;
+  });
+}
+function perfCalc(rows, from, to) {
+  const v = rows.filter((x) => x.date >= from && x.date <= to), done = v.filter((x) => x.status === "done"), came = v.filter((x) => x.late != null);
+  const late = came.filter((x) => x.why), own = done.filter((x) => x.arrived || x.done), road = v.filter((x) => x.road != null && x.road <= 90);
+  const by = {};
+  for (const x of v) for (const t of [x.arrived && (x.onway || x.arrived), x.arrived, x.done]) if (t) { const d = (by[x.date] ||= { d: x.date, a: t, b: t }); if (t < d.a) d.a = t; if (t > d.b) d.b = t; }
+  const days = Object.values(by).sort((a, b) => (a.d < b.d ? -1 : 1)).map((d) => ({ ...d, h: (Date.parse(d.b) - Date.parse(d.a)) / 3600000 }));
+  let run = 0, streak = 0, rest = null;
+  days.forEach((d, i) => { const p = days[i - 1], next = p && addDays(p.d, 1) === d.d; run = next ? run + 1 : 1; streak = Math.max(streak, run); if (next) { const r = (Date.parse(d.a) - Date.parse(p.b)) / 3600000; if (rest == null || r < rest) rest = r; } });
+  const svc = {};
+  for (const x of v) if (x.took != null) (svc[x.service || "—"] ||= []).push(x.took);
+  return {
+    v, done, came, late, own, days, streak, rest, onTime: came.length - late.length, both: own.filter((x) => x.before && x.after).length, sent: own.filter((x) => x.report).length,
+    took: pMed(v.filter((x) => x.took != null).map((x) => x.took)), road: pMed(road.map((x) => x.road)), left: pMed(road.map((x) => -x.left)), leftAfter: road.filter((x) => x.left > 0).length, roadN: road.length,
+    long: days.filter((d) => d.h > PERF_LONG_H), avgDay: days.length ? days.reduce((a, d) => a + d.h, 0) / days.length : null, svc: Object.entries(svc).map(([k, a]) => ({ k, n: a.length, m: pMed(a) })).sort((a, b) => b.n - a.n),
+  };
+}
+function viewPerf() {
+  $("#view").innerHTML = `<div class="bar"><h2>${L(`الأداء`, `Performance`)}</h2><button class="btn quiet" id="perfR">${L(`تحديث`, `Refresh`)}</button></div><div id="perfBody"></div>`;
+  $("#view").onclick = (e) => {
+    const pc = e.target.closest("[data-pw],[data-pp],[data-pt],[data-pd]"), pv = e.target.closest("[data-pv]");
+    if (pc) { const d = pc.dataset; if (d.pw) S.perfWho = d.pw; if (d.pp) S.perfPer = d.pp; if (d.pt) S.perfTeam = d.pt; if (d.pd) { S.perfDay = addDays(S.perfDay || today(), Number(d.pd)); return perfLog(); } return perfDraw(); }
+    if (pv) return perfOpen(pv.dataset.pv);
+    if (e.target.id === "perfR") return teamPerf(true);
+  };
+  return teamPerf();
+}
+async function teamPerf(fresh) {
+  const body = $("#perfBody");
+  if (!S.perf || fresh) {
+    body.innerHTML = `<div class="empty">${L(`جاري التحميل…`, `Loading…`)}</div>`;
+    const r = await api("perf.get", { from: addDays(addDays(today().slice(0, 7) + "-01", -1).slice(0, 7) + "-01", -1).slice(0, 7) + "-01", to: today() });
+    if (S.tab !== "perf" || !$("#perfBody")) return;
+    if (!r.ok) return ($("#perfBody").innerHTML = `<div class="empty">${esc(r.error || L("تعذر التحميل", "Unable to load"))}</div>`);
+    await leaveLoad();
+    S.perf = { ...r, at: Date.now(), rows: perfRows(r.visits) };
+  }
+  perfDraw();
+}
+function perfDraw() {
+  const P = S.perf, k = S.perfPer || "month", [from, to, pf, pt] = pRange(k), who = S.perfWho || "team";
+  const teams = S.staff.filter((t) => P.rows.some((x) => x.team === t.id && x.arrived)), tid = teams.some((t) => t.id === S.perfTeam) ? S.perfTeam : teams.map((t) => [P.rows.filter((x) => x.team === t.id).length, t.id]).sort((a, b) => b[0] - a[0])[0]?.[1];
+  const chip = (attr, v, t, on) => `<button class="chip" data-${attr}="${v}" aria-pressed="${on}">${t}</button>`;
+  const top = `<div class="chips" style="margin-bottom:8px">${chip("pw", "team", L("الفريق", "Team"), who === "team")}${chip("pw", "mgr", L("الإدارة", "Management"), who === "mgr")}</div>
+    <div class="chips" style="margin-bottom:12px">${[["week", L("آخر 7 أيام", "Last 7 days")], ["month", L("هذا الشهر", "This month")], ["prev", L("الشهر الماضي", "Last month")]].map(([v, t]) => chip("pp", v, t, k === v)).join("")}</div>
+    ${who === "team" && teams.length > 1 ? `<div class="chips" style="margin-bottom:12px">${teams.map((t) => chip("pt", t.id, esc(t.name), t.id === tid)).join("")}</div>` : ""}`;
+  $("#perfBody").innerHTML = top + (who === "mgr" ? perfMgr(P.managers, from, to) : perfTeam(P.rows.filter((x) => x.team === tid), from, to, pf, pt)) + `<div class="card" id="plog"></div>`;
+  perfLog();
+}
+const pKpi = (big, label, small = "") => `<div class="kpi"><b>${big}</b><span>${label}</span>${small ? `<small>${small}</small>` : ""}</div>`;
+const pEmpty = () => `<div class="list"><div class="empty"><b>${L(`لا توجد سجلات`, `No records`)}</b></div></div>`;
+const pOf = (a, b) => L(`<bdi class="num">${a}</bdi> من <bdi class="num">${b}</bdi>`, `${a} of ${b}`);
+const pBar = (name, pct, val, color) => `<div class="hrow"><div class="nm">${name}</div><div class="hbar"><i style="width:${Math.max(0, Math.min(100, pct))}%;background:${color}"></i></div><div class="val">${val}</div></div>`;
+const pTone = (p) => (p >= 85 ? "var(--green-2)" : p >= 65 ? "var(--gold)" : "var(--danger)");
+function perfTeam(rows, from, to, pf, pt) {
+  const c = perfCalc(rows, from, to), b = perfCalc(rows, pf, pt);
+  if (!c.v.length) return pEmpty();
+  const pct = (x, n) => (n ? Math.round((x / n) * 100) : null);
+  // compared with the time before only when both hold enough visits
+  const cmp = (now, was, n, m) => { if (now == null || was == null || n < 5 || m < 5 || now === was) return ""; const d = now - was; return ` <span class="delta ${d > 0 ? "up" : "down"}">${d > 0 ? "↑" : "↓"} <bdi class="num">${Math.abs(d)}</bdi></span>`; };
+  const ot = pct(c.onTime, c.came.length), ph = pct(c.both, c.own.length), rp = pct(c.sent, c.own.length);
+  const val = (p) => (p == null ? "—" : `<bdi class="num">${p}%</bdi>`);
+  const h3 = (t) => `<h3>${t}</h3>`;
+  const perf = `<div class="kpis kp4">${pKpi(`<bdi class="num">${c.done.length}</bdi>`, L("زيارة منفذة", "Visits done"))}${pKpi(val(ot) + cmp(ot, pct(b.onTime, b.came.length), c.came.length, b.came.length), L("وصل في الوقت", "On time"), c.came.length ? pOf(c.onTime, c.came.length) : "")}${pKpi(val(ph) + cmp(ph, pct(b.both, b.own.length), c.own.length, b.own.length), L("صور قبل وبعد", "Before and after photos"), c.own.length ? pOf(c.both, c.own.length) : "")}${pKpi(val(rp) + cmp(rp, pct(b.sent, b.own.length), c.own.length, b.own.length), L("تقارير مرسلة", "Reports sent"), c.own.length ? pOf(c.sent, c.own.length) : "")}</div>`;
+  // the period a week at a time, counted back from its last day
+  const weeks = [];
+  for (let e = to; e >= from; e = addDays(e, -7)) { const s = addDays(e, -6) < from ? from : addDays(e, -6), w = c.came.filter((x) => x.date >= s && x.date <= e); if (w.length) weeks.unshift({ s, e, n: w.length, ok: w.filter((x) => !x.why).length }); }
+  const dm = (d) => `<bdi class="num">${Number(d.slice(8))}/${Number(d.slice(5, 7))}</bdi>`;
+  const trend = weeks.length > 1 ? `<div class="card">${h3(L("الالتزام بالوقت كل أسبوع", "On time by week"))}${weeks.map((w) => { const p = (w.ok / w.n) * 100; return pBar(`${dm(w.s)} – ${dm(w.e)}`, p, `<b>${pOf(w.ok, w.n)}</b>`, pTone(p)); }).join("")}</div>` : "";
+  const line = (a, v2) => `<div class="hrow" style="grid-template-columns:1fr auto"><div>${a}</div><b>${v2}</b></div>`;
+  const move = c.roadN ? `<div class="card">${h3(L("النقل", "Transport"))}${line(L("الطريق المعتاد", "Usual road time"), pDur(c.road))}${line(c.left >= 0 ? L("المعتاد: التحرك قبل الموعد بـ", "Usually set off before the time by") : L("المعتاد: التحرك بعد الموعد بـ", "Usually set off after the time by"), pDur(Math.abs(c.left)))}${line(L("تحرك بعد وقت الموعد", "Set off after the appointment"), pOf(c.leftAfter, c.roadN))}</div>` : "";
+  const WHY = { prev: L("الزيارة قبلها طولت", "The visit before ran over"), after: L("التحرك بعد وقت الموعد", "Set off after the appointment"), road: L("التحرك ما غطى الطريق", "Set off too close to the time"), none: L("غير معروف", "Unknown") };
+  const flag = (x, tag) => `<button class="flag" data-pv="${esc(x.id)}"><b class="num">#${esc(x.no)}</b><span>${esc(x.service || "")}</span>${tag}<span class="sub">${esc(dayLabel(x.date))}</span></button>`;
+  const fold = (t, xs, tone, tag) => (xs.length ? `<details class="pfold"><summary><b>${t}</b> <span class="pill ${tone} num">${xs.length}</span></summary>${xs.slice().reverse().map((x) => flag(x, tag(x))).join("")}</details>` : "");
+  const noPh = c.own.filter((x) => !(x.before && x.after)), noRep = c.own.filter((x) => !x.report);
+  const miss = (x) => `<span class="pill wait">${!x.before && !x.after ? L("بدون صور", "No photos") : !x.before ? L("ناقص قبل", "No before") : L("ناقص بعد", "No after")}</span>`;
+  const errs = Object.keys(WHY).map((w) => fold(L(`تأخير: ${WHY[w]}`, `Late: ${WHY[w]}`), c.late.filter((x) => x.why === w), "bad", (x) => `<span class="pill bad">${pDur(x.late)}</span>`)).join("") + fold(L("صور ناقصة", "Photos missing"), noPh, "wait", miss) + fold(L("بدون تقرير", "No report"), noRep, "wait", () => "");
+  const errors = !c.own.length && !c.came.length ? "" : `<div class="card">${h3(L("الأخطاء", "Lapses"))}${errs || `<div class="meta">${L("لا يوجد", "None")}</div>`}</div>`;
+  const mine = new Set(S.members.filter((m) => m.staff_id === rows[0]?.team).map((m) => m.worker_id)); let offN = 0;
+  for (let d = from; d <= to; d = addDays(d, 1)) offN += (S.leave?.rows || []).filter((x) => mine.has(x.worker) && x.from <= d && x.to >= d).length;
+  const top = Math.max(PERF_LONG_H, ...c.days.map((d) => d.h)), hr = (h) => pDur(h * 60), span = [];
+  for (let d = c.days[0]?.d; d && d <= to; d = addDays(d, 1)) span.push([d, c.days.find((x) => x.d === d)]);
+  const load = c.days.length ? `<div class="card">${h3(L("الجهد", "Workload"))}<div class="dchart">${span.map(([d, x]) => `<div class="${x ? "" : "z"}" title="${esc(dayLabel(d))}${x ? ": " + x.h.toFixed(1) : ""}"><i style="height:${x ? Math.max(4, (x.h / top) * 100) : 2}%${x && x.h > PERF_LONG_H ? ";background:var(--danger)" : ""}"></i></div>`).join("")}</div><div class="dlab">${span.map(([d], i) => `<span class="num">${i % Math.ceil(span.length / 8) === 0 ? Number(d.slice(8)) : ""}</span>`).join("")}</div>
+    ${line(L("أيام العمل", "Days worked"), pOf(c.days.length, span.length))}${line(L("متوسط طول اليوم", "Average day"), hr(c.avgDay))}${line(L(`أيام فوق ${PERF_LONG_H} ساعات`, `Days over ${PERF_LONG_H} hours`), `<bdi class="num">${c.long.length}</bdi>`)}${line(L("أطول يوم", "Longest day"), hr(Math.max(...c.days.map((d) => d.h))))}${line(L("أكثر أيام متتالية", "Most days in a row"), `<bdi class="num">${c.streak}</bdi>`)}${offN ? line(L("أيام الإجازة", "Days of leave"), `<bdi class="num">${offN}</bdi>`) : ""}${c.rest != null ? line(L("أقل راحة بين يومين", "Shortest rest between days"), hr(c.rest)) : ""}</div>` : "";
+  const maxS = Math.max(1, ...c.svc.map((x) => x.m)), services = c.svc.length ? `<div class="card">${h3(L("مدة كل خدمة", "Time by service"))}${c.svc.map((x) => pBar(`${esc(x.k)}<div class="hint">${L(x.n === 1 ? "زيارة واحدة" : x.n === 2 ? "زيارتين" : `<bdi class="num">${x.n}</bdi> ${x.n < 11 ? "زيارات" : "زيارة"}`, pl(x.n, "visit", "visits"))}</div>`, (x.m / maxS) * 100, `<b>${pDur(x.m)}</b>`, "var(--green-2)")).join("")}</div>` : "";
+  // what stands out and what to train on, only from enough visits
+  const good = [], fix = [], put = (p, n, name) => { if (p == null || n < 5) return; (p >= 85 ? good : p < 75 ? fix : []).push(`${name}: ${val(p)}`); };
+  put(ot, c.came.length, L("الوصول في الوقت", "Arriving on time")); put(ph, c.own.length, L("صور قبل وبعد", "Before and after photos")); put(rp, c.own.length, L("تقارير مرسلة", "Reports sent"));
+  const whyTop = Object.keys(WHY).filter((w) => w !== "none").map((w) => [c.late.filter((x) => x.why === w).length, w]).sort((x, y) => y[0] - x[0])[0];
+  if (whyTop[0] > 1) fix.push(L(`أكثر سبب للتأخير: ${WHY[whyTop[1]]} (<bdi class="num">${whyTop[0]}</bdi>)`, `Main cause of lateness: ${WHY[whyTop[1]]} (${whyTop[0]})`));
+  if (c.long.length) good.push(L(`اشتغلوا فوق ${PERF_LONG_H} ساعات <bdi class="num">${c.long.length}</bdi> ${c.long.length > 2 && c.long.length < 11 ? "أيام" : "يوم"}`, `Worked over ${PERF_LONG_H} hours on ${c.long.length} days`));
+  const ul = (t, xs, tone) => (xs.length ? `<div style="margin-top:8px"><span class="pill ${tone}">${t}</span>${xs.map((x) => `<div style="padding:7px 0;border-bottom:1px solid var(--line)">${x}</div>`).join("")}</div>` : "");
+  const sum = good.length || fix.length ? `<div class="card">${h3(L("التميز والتدريب", "Strengths and training"))}${ul(L("يُحسب لهم", "To their credit"), good, "")}${ul(L("يحتاج تطوير", "To improve"), fix, "wait")}</div>` : "";
+  return perf + `<div class="pgrid"><div>${sum}${trend}${errors}</div><div>${move}${load}${services}</div></div>`;
+}
+function perfMgr(managers, from, to) {
+  const day = (iso) => new Date(Date.parse(iso) + 3 * 3600000).toISOString();
+  const line = (a, v2) => `<div class="hrow" style="grid-template-columns:1fr auto"><div>${a}</div><b>${v2}</b></div>`;
+  const KIND_T = { not_moving: L("الفريق ما تحرك", "Team not moving"), late: L("متأخر عن الموعد", "Past the time"), long: L("طول عند العميل", "Long on site") };
+  const DID = { ndg: L("تذكير الفريق", "Team reminded"), mvt: L("نقل موعد", "Visit moved"), tmt: L("تغيير فريق", "Team changed"), set: L("تغيير حالة", "Status changed"), paid: L("تأكيد دفع", "Payment confirmed"), cxy: L("إلغاء", "Cancelled") };
+  const out = (managers || []).map((m) => {
+    const inn = (iso) => { const d = day(iso).slice(0, 10); return d >= from && d <= to; };
+    const st = m.days.filter((d) => d.day >= from && d.day <= to && d.started), al = m.alerts.filter((x) => inn(x.at)), did = m.did.filter((x) => inn(x.at)), acted = al.filter((x) => x.acted);
+    if (!st.length && !al.length && !did.length) return "";
+    const mins = st.map((d) => { const t = day(d.started); return Number(t.slice(11, 13)) * 60 + Number(t.slice(14, 16)); }), md = pMed(mins), hhmm = md == null ? "" : `${String(Math.floor(md / 60)).padStart(2, "0")}:${String(Math.round(md % 60)).padStart(2, "0")}`;
+    const wait = pMed(acted.map((x) => (Date.parse(x.acted) - Date.parse(x.at)) / 60000));
+    return `<div class="card"><h3>${esc(m.name || L("مدير", "Manager"))}</h3><div class="kpis kp4">${pKpi(hhmm ? esc(time12(hhmm)) : "—", L("بداية اليوم المعتادة", "Usual start"), `<bdi class="num">${st.length}</bdi> ${L("يوم", "days")}`)}${pKpi(`<bdi class="num">${al.length}</bdi>`, L("تنبيه وصله", "Alerts received"))}${pKpi(al.length ? `<bdi class="num">${Math.round((acted.length / al.length) * 100)}%</bdi>` : "—", L("تصرف خلال ساعة", "Acted within an hour"), al.length ? pOf(acted.length, al.length) : "")}${pKpi(pDur(wait), L("سرعة التصرف", "Time to act"))}</div>
+      ${al.length ? `<h3>${L("التنبيهات", "Alerts")}</h3>${Object.keys(KIND_T).map((k) => { const a = al.filter((x) => x.kind === k); return a.length ? line(KIND_T[k], `<bdi class="num">${a.length}</bdi>`) : ""; }).join("")}` : ""}
+      ${did.length ? `<h3 style="margin-top:14px">${L("إجراءاته من البوت", "Actions on the bot")}</h3>${Object.keys(DID).map((k) => { const n = did.filter((x) => x.a === k).length; return n ? line(DID[k], `<bdi class="num">${n}</bdi>`) : ""; }).join("")}` : ""}</div>`;
+  }).join("");
+  return out || pEmpty();
+}
+async function perfOpen(id) {
+  let x = S.visits.find((y) => y.id === id);
+  if (!x) { const all = await allOrders(); x = all.ok && all.visits.find((y) => y.id === id); if (x) S.visits.push(x); }
+  if (x) viewVisit(x); else toast(L("ما لقينا الحجز", "Booking not found"));
+}
+// what each person did on the operations number, a day at a time; photos sent together show as one line
+const PSTEP = { "On the way": "onway", "في الطريق": "onway", "راستے میں": "onway", Arrived: "arrived", "وصلنا": "arrived", "پہنچ گئے": "arrived", Done: "done", "انتهينا": "done", "انتهى": "done", "کام مکمل": "done", Finish: "done" };
+async function perfLog() {
+  const box = $("#plog"); if (!box) return;
+  const who = S.perfWho || "team", d = (S.perfDay ||= today()), key = d + (S.perf?.at || "");
+  const nav = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><h3 style="margin:0">${L("السجل", "Log")}</h3><button class="btn quiet" data-pd="-1" style="margin-inline-start:auto" aria-label="${L("اليوم السابق", "Previous day")}">${L("→", "←")}</button><span>${esc(dayLabel(d))}</span><button class="btn quiet" data-pd="1" aria-label="${L("اليوم التالي", "Next day")}"${d >= today() ? " disabled" : ""}>${L("←", "→")}</button></div>`;
+  const kept = S.perfLogs?.[key];
+  if (!kept) box.innerHTML = nav + `<div class="meta">${L(`جاري التحميل…`, `Loading…`)}</div>`;
+  const r = kept || (await api("perf.log", { day: d }));
+  if (!kept && r.ok) (S.perfLogs ||= {})[key] = r;
+  if (!$("#plog") || S.perfDay !== d || (S.perfWho || "team") !== who) return;
+  if (!r.ok) return ($("#plog").innerHTML = nav + `<div class="meta">${esc(r.error || L("تعذر التحميل", "Unable to load"))}</div>`);
+  const ST_T = { onway: L("تحرك", "Set off"), arrived: L("وصل", "Arrived"), done: L("أنهى", "Finished") }, out = [];
+  for (const x of r.rows.filter((y) => y.mgr === (who === "mgr"))) {
+    const p = out[out.length - 1], pic = x.kind === "image" || x.kind === "video";
+    if (pic && p?.pic && p.who === x.who && Date.parse(x.at) - Date.parse(p.end) < 300000) { p.n++; p.end = x.at; continue; }
+    out.push({ ...x, pic, n: 1, end: x.at });
+  }
+  const names = new Set(out.map((x) => x.who)).size > 1;
+  const txt = (x) => (x.pic ? `📷 ${L(`<bdi class="num">${x.n}</bdi> ${x.n > 2 && x.n < 11 ? "صور" : "صورة"}`, `${x.n} photo${x.n > 1 ? "s" : ""}`)}` : x.kind === "audio" ? L("🎤 مقطع صوتي", "🎤 Voice note") : ST_T[PSTEP[x.body]] ? `<b>${ST_T[PSTEP[x.body]]}</b>` : `<bdi>${esc(x.body)}</bdi>`);
+  $("#plog").innerHTML = nav + (out.length ? out.reverse().map((x) => `<div class="plg"><span class="tm">${esc(time12(new Date(Date.parse(x.at) + 3 * 3600000).toISOString().slice(11, 16)))}</span><span>${txt(x)}${names ? ` <span class="hint">${esc(x.who || "")}</span>` : ""}</span>${x.no ? `<button class="pill num" style="border:0" data-pv="${esc(x.id)}">#${esc(x.no)}</button>` : ""}</div>`).join("") : `<div class="meta">${L(`لا توجد سجلات`, `No records`)}</div>`);
 }
 // who may sign in with Google, and the last sign-ins with their device
 const deviceOf = (ua) => {
@@ -1769,8 +2066,8 @@ function teamTeams() {
     return `<div class="card"><h3>${esc(t.name)} ${t.active ? "" : `<span class="pill off">${L(`موقوف`, `Inactive`)}</span>`} ${party ? `<span class="pill">${esc(party.name)} · ${KIND[party.kind] || ""}</span>` : ""}</h3>
       ${secs.length ? `<div class="meta">${secs.map(esc).join(" · ")}</div>` : ""}
       ${bosses.length ? `<div class="meta">${bosses.map(esc).join(" · ")}</div>` : ""}
-      ${mem.length ? `<div class="mcards">${mem.map((m) => { const w = m.worker_id && resWorker(m.worker_id), who = w ? resWho(w) : ""; return `<div class="mcard"><div><b>${esc(m.name)}</b> ${m.leader ? `<span class="pill gold">${L(`القائد`, `Leader`)}</span>` : ""}</div>${who ? `<div class="hint">${esc(who)}</div>` : ""}<div class="ft"><span><bdi class="num">${esc(localPhone(m.phone))}</bdi> · ${LANG[m.lang]}</span><button class="btn quiet" data-mem="${m.id}">${L(`تعديل`, `Edit`)}</button></div></div>`; }).join("")}</div>` : `<div class="meta">${L(`لا يوجد أعضاء بعد.`, `No members yet.`)}</div>`}
-      <div class="acts"><button class="btn ghost" data-addmem="${t.id}">${L(`إضافة عضو`, `Add member`)}</button><button class="btn quiet" data-team="${t.id}">${L(`تعديل الفريق`, `Edit team`)}</button></div></div>`;
+      ${mem.length ? `<div class="mcards">${mem.map((m) => { const w = m.worker_id && resWorker(m.worker_id), who = w ? resWho(w) : ""; return `<div class="mcard"><div><b>${esc(m.name)}</b> ${m.leader ? `<span class="pill gold">${L(`القائد`, `Leader`)}</span>` : ""}</div>${who ? `<div class="hint">${esc(who)}</div>` : ""}<div class="ft"><span><bdi class="num">${esc(localPhone(m.phone))}</bdi> · ${LANG[m.lang]}</span>${S.fin ? `<button class="btn quiet" data-mem="${m.id}">${L(`تعديل`, `Edit`)}</button>` : ""}</div></div>`; }).join("")}</div>` : `<div class="meta">${L(`لا يوجد أعضاء بعد.`, `No members yet.`)}</div>`}
+      <div class="acts">${S.fin ? `<button class="btn ghost" data-addmem="${t.id}">${L(`إضافة عضو`, `Add member`)}</button>` : ""}<button class="btn quiet" data-tog="${t.id}">${t.active ? L(`إيقاف`, `Stop`) : L(`تشغيل`, `Activate`)}</button><button class="btn quiet" data-team="${t.id}">${L(`تعديل الفريق`, `Edit team`)}</button></div></div>`;
   }).join("") + `</div>`;
 }
 function teamMgrs() {
@@ -2225,18 +2522,35 @@ function editManager(i) {
       return r;
     });
 }
+// a team with bookings ahead is stopped only after they are shown
+async function stopOk(t) {
+  const x = await leaveLoad(true), vs = x.ok ? S.leave.visits.filter((v) => v.team === t.id && v.date >= today()) : null;
+  const what = !vs ? L("تعذر التحقق من حجوزاته القادمة", "Its coming bookings could not be checked") : vs.length ? L(`عليه حجوزات قادمة (${vs.length}): `, `It has ${pl(vs.length, "coming booking", "coming bookings")}: `) + vs.slice(0, 15).map((v) => "#" + v.no).join(" ") + (vs.length > 15 ? " …" : "") : "";
+  return !what || confirm(`${what}\n${L(`إيقاف «${t.name}»؟`, `Stop "${t.name}"?`)}`);
+}
+async function toggleTeam(t, btn) {
+  if (!t) return;
+  btn.disabled = true;
+  if (t.active && !(await stopOk(t))) return (btn.disabled = false);
+  const r = await api("staff.save", { staff: { id: t.id, name: t.name, active: !t.active } });
+  btn.disabled = false;
+  if (!r.ok) return toast(r.error);
+  toast(t.active ? L("توقف الفريق", "Team stopped") : L("اشتغل الفريق", "Team activated"));
+  reload();
+}
 function editTeam(t) {
   t = t || { name: "", active: true };
   openDlg(t.id ? L("تعديل الفريق", "Edit team") : L("فريق جديد", "New team"), `<input type="hidden" name="id" value="${esc(t.id || "")}"><label class="full">${L(`اسم الفريق`, `Team name`)}<input name="name" required value="${esc(t.name)}" placeholder="${L(`فريق دارك 1`, `Darak Team 1`)}"></label>
     <div class="full"><label>${L(`تخصص الفريق (الأقسام اللي ينفذها)`, `Team specialisation (the sections it serves)`)}</label><div class="days">${S.sections.filter((s) => s.has_slots).map((s) => `<label><input type="checkbox" name="trades" data-multi="1" value="${esc(s.id)}" ${t.id && secTeams(s).includes(t.id) ? "checked" : ""}>${esc(secName(s))}</label>`).join("")}</div></div>
-    ${S.res ? `<label class="full">${L(`الجهة المسؤولة`, `Responsible party`)}<select name="contractor_id"><option value="">—</option>${(S.res.contractors || []).filter((k) => (k.active && k.role !== "supplier") || k.id === t.contractor_id).map((k) => `<option value="${k.id}" ${k.id === t.contractor_id ? "selected" : ""}>${esc(k.name)} · ${KIND[k.kind] || ""}</option>`).join("")}</select></label>` : ""}
-    <label class="check full"><input type="checkbox" name="active" ${t.active ? "checked" : ""}>${L(`الفريق يعمل`, `Team is active`)}</label>`, `<button class="btn" value="save">${L(`حفظ`, `Save`)}</button>${t.id ? `<button class="btn danger" value="remove" formnovalidate>${L(`حذف الفريق`, `Delete team`)}</button>` : ""}`, async (f, action) => {
+    ${S.res && S.fin ? `<label class="full">${L(`الجهة المسؤولة`, `Responsible party`)}<select name="contractor_id"><option value="">—</option>${(S.res.contractors || []).filter((k) => (k.active && k.role !== "supplier") || k.id === t.contractor_id).map((k) => `<option value="${k.id}" ${k.id === t.contractor_id ? "selected" : ""}>${esc(k.name)} · ${KIND[k.kind] || ""}</option>`).join("")}</select></label>` : ""}
+    <label class="check full"><input type="checkbox" name="active" ${t.active ? "checked" : ""}>${L(`الفريق يعمل`, `Team is active`)}</label>`, `<button class="btn" value="save">${L(`حفظ`, `Save`)}</button>${t.id && S.fin ? `<button class="btn danger" value="remove" formnovalidate>${L(`حذف الفريق`, `Delete team`)}</button>` : ""}`, async (f, action) => {
     if (action === "remove") {
       if (!confirm(L("حذف هذا الفريق؟ أعضاؤه ينحذفون معه، وأقسامه تبقى بدون فريق لين تختار لها فريق.", "Delete this team? Its members will be removed with it, and its sections will have no team until you assign one."))) return "stay";
       const r = await api("staff.remove", { id: t.id });
       if (r.ok) { toast(L("تم الحذف", "Deleted")); reload(); }
       return r;
     }
+    if (t.id && t.active && !f.active && !(await stopOk(t))) return "stay";
     const r = await api("staff.save", { staff: { ...f, sections: f.trades || [] } });
     if (r.ok) { toast(L("تم الحفظ", "Saved")); reload(); }
     return r;
