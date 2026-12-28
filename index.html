@@ -1299,9 +1299,9 @@ function viewVisit(x) {
     <div class="full" id="vLinks" hidden></div>
     <details class="vsec full" data-vsec="log" open><summary>${L("🕘 سجل الحجز", "🕘 Booking history")}</summary><ul class="steps" id="vSteps"><li class="hint">${L(`جاري التحميل…`, `Loading…`)}</li></ul></details>`;
   const open = !["done", "cancelled"].includes(x.status);
-  const d = openDlg(`${titleOf(x)}`, body, `<button class="btn" value="edit">${L(`تعديل`, `Edit`)}</button>${isLoose(x) ? `<button class="btn quiet" value="link">${L(`ربط`, `Link`)}</button>` : ""}${!x.parentId && !x.free && !isLoose(x) && x.kind !== "purchase" && x.status !== "cancelled" ? `<button class="btn quiet" value="book">${L(`+ زيارة ثانية`, `+ Another visit`)}</button>` : ""}${x.status === "scheduled" && x.date && x.time && !otherBrand(x.brandId) ? `<button class="btn quiet" value="notify">${L(`إرسال التأكيد للعميل`, `Send confirmation to customer`)}</button>` : ""}${open ? `<button class="btn danger" value="cancel">${L(`إلغاء الحجز`, `Cancel booking`)}</button>` : ""}`, async (f, action) => {
+  const d = openDlg(`${titleOf(x)}`, body, `<button class="btn" value="edit">${L(`تعديل`, `Edit`)}</button>${isLoose(x) ? `<button class="btn quiet" value="link">${L(`ربط`, `Link`)}</button>` : ""}${x.subscriptionId && x.kind !== "purchase" && x.status !== "cancelled" ? `<button class="btn quiet" value="relink">${L(`تغيير الربط`, `Change link`)}</button>` : ""}${!x.parentId && !x.free && !isLoose(x) && x.kind !== "purchase" && x.status !== "cancelled" ? `<button class="btn quiet" value="book">${L(`+ زيارة ثانية`, `+ Another visit`)}</button>` : ""}${x.status === "scheduled" && x.date && x.time && !otherBrand(x.brandId) ? `<button class="btn quiet" value="notify">${L(`إرسال التأكيد للعميل`, `Send confirmation to customer`)}</button>` : ""}${open ? `<button class="btn danger" value="cancel">${L(`إلغاء الحجز`, `Cancel booking`)}</button>` : ""}`, async (f, action) => {
     if (action === "edit") { setTimeout(() => editVisit(x), 0); return; }
-    if (action === "link") { setTimeout(() => linkVisit(x), 0); return; }
+    if (action === "link" || action === "relink") { setTimeout(() => linkVisit(x, action === "relink"), 0); return; }
     if (action === "book") { setTimeout(() => editVisit(null, { parentId: x.id, parentNo: x.no, parentPay: x.payNo || 0, customer: x.customer, phone: x.phone, sectionId: x.sectionId, district: x.district, nationalAddress: x.nationalAddress, map: x.map, service: x.service, brandId: x.brandId, siteNotes: x.siteNotes, date: "", time: "", price: 0, qty: 1, status: "" }), 0); return; }
     if (action === "notify") {
       if (!(await notifyAgainOk(x.id))) return "stay";
@@ -1435,7 +1435,7 @@ function viewVisit(x) {
   });
 }
 // what a booking is tied to: an order, by its number, or the customer's subscription
-const linkBox = (none) => `<div class="chips" id="lkKind">${[["order", L("طلب", "Order")], ["sub", L("اشتراك", "Subscription")], ["free", L("مجاني", "Free")], ...(none ? [["", L("بدون ربط", "Not linked")]] : [])].map(([k, t]) => `<button type="button" class="chip" data-lk="${k}" aria-pressed="${none && !k}">${t}</button>`).join("")}</div>
+const linkBox = (none, only) => `<div class="chips" id="lkKind" ${only ? 'hidden style="display:none"' : ""}>${[["order", L("طلب", "Order")], ["sub", L("اشتراك", "Subscription")], ["free", L("مجاني", "Free")], ...(none ? [["", L("بدون ربط", "Not linked")]] : [])].map(([k, t]) => `<button type="button" class="chip" data-lk="${k}" aria-pressed="${none && !k}">${t}</button>`).join("")}</div>
   <div id="lkOrder" hidden style="margin-top:8px"><select id="lkOrdSel" style="width:100%;max-width:100%" aria-label="${L("الطلب", "Order")}"><option value="">…</option></select></div>
   <div id="lkFree" hidden style="margin-top:8px"><select id="lkFreeSel" style="width:100%" aria-label="${L("السبب", "Reason")}"><option value="">${L("اختر السبب", "Pick the reason")}</option>${freeOpts("")}</select></div>`;
 const tail9 = (t) => String(t || "").replace(/\D/g, "").slice(-9);
@@ -1448,14 +1448,14 @@ async function orderRows(self) {
   const free = p.rows.map((x) => ({ key: "p:" + x.id, pay: x.id, no: x.no, customer: x.customer, phone: x.phone, what: x.what, sectionId: x.sectionId, date: x.date || "", store: x.store || "" }));
   const had = v.visits.filter((x) => !x.parentId && x.kind !== "purchase" && x.status !== "cancelled" && !x.subscriptionId && !x.free && !isLoose(x) && x.id !== self)
     .map((x) => ({ key: "v:" + x.id, visit: x.id, no: x.payNo || 0, bno: x.no, customer: x.customer, phone: x.phone, what: x.service || secName(secOf(x.sectionId) || {}) || "", sectionId: x.sectionId, date: x.date || "", store: x.orderNo || "", wait: !x.date && x.status !== "done", x }));
-  return { ok: true, rows: [...free, ...had].sort((a, b) => b.no - a.no || (b.bno || 0) - (a.bno || 0)) };
+  return { ok: true, all: v.visits, rows: [...free, ...had].sort((a, b) => b.no - a.no || (b.bno || 0) - (a.bno || 0)) };
 }
 function linkPicker(d, link, on) {
   const orders = async () => {
     const r = await orderRows(on.self), sel = $("#lkOrdSel", d);
     if (!d.open || !sel) return;
     if (!r.ok) { sel.innerHTML = `<option value="">${esc(r.error || "")}</option>`; return; }
-    link.rows = r.rows;
+    link.rows = [...(on.mine?.(r.all) || []), ...r.rows];
     const ph = tail9(on.phone?.()), own = (o) => ph.length === 9 && tail9(o.phone) === ph, free = (o) => o.pay || o.wait;
     // the date and the store's number are shown to whoever has the finance space
     const opt = (o) => `<option value="${o.key}">${o.no ? "#" + o.no : `${L("حجز", "Booking")} #${o.bno}`} · ${esc([o.customer, o.what, S.fin && o.date ? dayLabel(o.date) : "", S.fin && o.store ? L("سلة ", "Salla ") + o.store : ""].filter(Boolean).join(" · "))}</option>`;
@@ -1475,20 +1475,25 @@ function linkPicker(d, link, on) {
   $("#lkOrdSel", d).onchange = (e) => { link.touched = true; link.order = (link.rows || []).find((o) => o.key === e.target.value) || null; if (link.order) on.order?.(link.order); };
   return { show };
 }
-// a booking that was saved without a tie is tied here
-function linkVisit(x) {
+// a booking that was saved without a tie is tied here; one taken from the customer's subscription is moved to an order (change), and its
+// visit goes back to the subscription's balance
+function linkVisit(x, change) {
   const link = { kind: "", order: null, touched: false };
-  let d; d = openDlg(`${L("ربط الحجز #", "Link booking #")}${x.no}`, `<div class="full">${linkBox(false)}</div>`, `<button class="btn" value="save">${L("حفظ", "Save")}</button>`, async () => {
+  let d; d = openDlg(`${change ? L("تغيير ربط الحجز #", "Change link of booking #") : L("ربط الحجز #", "Link booking #")}${x.no}`, `<div class="full">${linkBox(false, change)}</div>`, `<button class="btn" value="save">${L("حفظ", "Save")}</button>`, async () => {
     const q = { id: x.id };
     if (link.kind === "order") { if (!link.order) return { ok: false, error: L("اختر الطلب", "Pick the order") }; if (link.order.pay) q.paymentId = link.order.pay; else q.parentId = link.order.visit; }
     else if (link.kind === "sub") q.subscription = true;
     else if (link.kind === "free") { q.kind = $("#lkFreeSel", d).value; if (!q.kind) return { ok: false, error: L("اختر السبب", "Pick the reason") }; }
     else return { ok: false, error: L("اختر طلب أو اشتراك أو مجاني", "Pick an order, a subscription or free") };
     const r = await api(link.kind === "free" ? "visits.free" : "visits.link", q);
-    if (r.ok) { S.allOrd = null; toast(L("انربط الحجز", "Booking linked")); render(); }
+    if (r.ok) { S.allOrd = null; toast(change ? L("انربط بالطلب، ورجعت الزيارة للرصيد", "Linked to the order; the visit is back in the balance") : L("انربط الحجز", "Booking linked")); render(); }
     return r;
   });
-  linkPicker(d, link, { self: x.id, phone: () => x.phone });
+  // a payment recorded on this booking itself (not the subscription's own order, which its other bookings carry too)
+  const mine = (all) => (change && x.payNo && !all.some((v) => v.id !== x.id && v.subscriptionId === x.subscriptionId && v.payNo === x.payNo)
+    ? [{ key: "v:" + x.id, visit: x.id, no: x.payNo, bno: x.no, customer: x.customer, phone: x.phone, what: x.service || "", sectionId: x.sectionId, date: x.date || "", store: "" }] : []);
+  const pick = linkPicker(d, link, { self: x.id, phone: () => x.phone, mine });
+  if (change) pick.show("order");
 }
 function editVisit(x, preset) {
   const isNew = !x;
