@@ -184,6 +184,9 @@ dialog::backdrop{background:rgba(15,61,46,.45)}
 .gate b{font-size:28px;color:var(--accent);display:block}
 .gate span{color:var(--gold-ink)}
 .hint{color:var(--muted);font-size:14px}
+.bcard{padding:12px;margin:0 0 12px}.bord{border-top:1px solid var(--line);padding:9px 0}.bord>label{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start;cursor:pointer}
+.bord input[type=checkbox]{width:19px;height:19px;margin-top:3px;accent-color:var(--green)}.bord small{display:block;color:var(--muted);font-size:13px;line-height:1.5}.bord .amt{text-align:end;white-space:nowrap}
+.bsh{display:grid;grid-template-columns:110px 1fr;gap:10px;align-items:center;margin:7px 0 0;padding-inline-start:29px}.bsh input{padding:6px 10px;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:inherit;font:inherit}
 .skel{height:64px;border-radius:var(--r);background:linear-gradient(90deg,var(--paper),var(--mist),var(--paper));background-size:200% 100%;animation:sk 1.2s infinite;margin-bottom:10px}
 @keyframes sk{to{background-position:-200% 0}}
 @media (max-width:560px){.two{grid-template-columns:1fr}.brand b{font-size:21px}}
@@ -203,7 +206,7 @@ const REG = "?forceFunctionRegion=eu-central-1";
 const AUTH = "https://cpnrvasipnjylkbfftjg.supabase.co/functions/v1/remindpanel";
 // who an expense paid and the orders it paid for live with the companion function finx
 const FINX = "https://cpnrvasipnjylkbfftjg.supabase.co/functions/v1/finx";
-const fx = async (op, args = {}) => { const r = await call(FINX, op, args); if (r.ok && op === "links.save") { live.clear(); forget(); } return r; };
+const fx = async (op, args = {}) => { const r = await call(FINX, op, args); if (r.ok && op === "bill.save") { live.clear(); forget(); } return r; };
 const GOOGLE_CLIENT = "390853016893-milddm6fg81n27nof6oohha3rrnboi9q.apps.googleusercontent.com";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1243,76 +1246,17 @@ const expTable = (rows, inCat, both = false) => tbl([
   [L("الرقم", "No."), (x) => `<bdi class="num">${esc(x.ref || "#" + x.no)}</bdi>${x.photo ? " 📎" : ""}`, 0, "hm"],
   [L("الحالة", "Status"), (x) => expStatus(x) || (x.paidFrom === "custody" ? `<span class="pill">${L("عهدة", "Custody")}</span>` : "")],
 ], rows, (x) => `data-exp="${x.id}"`);
-// the party an expense paid and the orders it covered, shown in the expense and changed in their own small form
-const ordLabel = (o) => `#${o.no} · ${dayLabel(o.date)}${o.customer ? ` · ${o.customer}` : ""}`;
+// the supplier an expense paid and the orders it covered, shown in the expense and changed in its form
 async function expLinks(x) {
-  const r = await fx("links.get", { id: x.id });
+  const r = await fx("bill.get", { id: x.id });
   if (!$("#lk") || !r.ok) return;
   if (!S.parties) { const p = await fx("parties"); S.parties = p.ok ? p.rows : []; }
-  const party = S.parties.find((k) => k.id === r.contractorId);
-  $("#lk").innerHTML = `<div class="card" style="margin:0 0 12px"><div class="hint">${L("الجهة", "Paid to")}: <b>${party ? esc(party.name) : "—"}</b></div>
-    ${r.orders.length ? `<div class="hint" style="margin-top:6px">${L("الحجوزات", "Bookings")} (<bdi class="num">${r.orders.length}</bdi>)</div><div class="chips" style="margin-top:6px">${r.orders.map((o) => `<span class="chip">${esc(ordLabel(o))}${o.part != null ? ` · <bdi class="num">${n2(o.part)}</bdi>` : ""}</span>`).join("")}</div>` : ""}
-    <button type="button" class="btn ghost" id="lkEd" style="margin-top:10px">${L("الجهة والحجوزات", "Party and bookings")}</button></div>`;
-  $("#lkEd").onclick = () => linkForm(x, r.contractorId, r.orders);
-}
-async function linkForm(x, partyId, picked) {
-  const d = $("#dlg");
-  const sel = new Set(picked.map((o) => o.id));
-  // each picked order's own part of the expense; empty = an even share of what is left
-  const parts = Object.fromEntries(picked.filter((o) => o.part != null).map((o) => [o.id, String(o.part)]));
-  const num = (v) => { const t = String(v ?? "").replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/٫/g, ".").replace(/[,،\s]/g, ""); return t === "" ? null : Number(t); };
-  let rows = picked;
-  const drawParts = () => {
-    const on = rows.filter((o) => sel.has(o.id));
-    if (!on.length) { $("#pts").innerHTML = ""; return; }
-    const set = on.filter((o) => num(parts[o.id]) != null), free = on.length - set.length;
-    const used = set.reduce((t, o) => t + (num(parts[o.id]) || 0), 0);
-    const each = free ? Math.max(0, x.amount - used) / free : 0, left = used > x.amount ? x.amount - used : free ? 0 : x.amount - used;
-    const tail = left < -0.004 ? `<span class="err">${L("أكثر من قيمة المصروف بـ", "Over the expense by")} <bdi class="num">${n2(-left)}</bdi></span>` : left > 0.004 ? `${L("الباقي على القسم", "Left with the department")}: <bdi class="num">${n2(left)}</bdi>` : "";
-    const ins = [...$("#pts").querySelectorAll("[data-p]")];
-    // while typing only the hints change, so the field being typed in stays as it is
-    if (ins.length === on.length && ins.every((i, k) => i.dataset.p === on[k].id)) { ins.forEach((i) => { i.placeholder = n2(each); }); $("#ptl").innerHTML = tail; return; }
-    $("#pts").innerHTML = on.map((o) => `<label class="f" style="margin:6px 0"><span>#${o.no}${o.customer ? ` · ${esc(o.customer)}` : ""}</span><input inputmode="decimal" data-p="${o.id}" value="${esc(parts[o.id] ?? "")}" placeholder="${n2(each)}"></label>`).join("")
-      + `<p class="hint" id="ptl" style="margin:4px 0 0">${tail}</p>`;
-  };
-  d.innerHTML = `<form class="dlg" id="lkf"><h3>${esc(catName(x.categoryId))} · ${sar(x.amount)}</h3>
-    <label class="f"><span>${L("الجهة", "Paid to")}</span><select id="pty"><option value="">—</option>${S.parties.filter((k) => k.active || k.id === partyId).map((k) => `<option value="${k.id}" ${k.id === partyId ? "selected" : ""}>${esc(k.name)}${k.role ? ` · ${{ supplier: L("مورّد", "Supplier"), executor: L("منفّذ", "Contractor"), both: L("مورّد ومنفّذ", "Supplier and contractor") }[k.role]}` : ""}</option>`).join("")}</select></label>
-    <div class="f"><span>${L("الحجوزات اللي يغطيها", "Bookings it paid for")}</span><input id="oqn" inputmode="numeric" placeholder="${L("رقم الحجز", "Booking no.")}" style="margin-bottom:8px"><div class="chips" id="ords">${skel(2)}</div></div>
-    <div id="pts"></div>
-    <p class="err" id="er"></p>
-    <div class="acts"><button class="btn" id="sv">${L("حفظ", "Save")}</button><button type="button" class="btn quiet grow" id="cx">${L("إلغاء", "Cancel")}</button></div></form>`;
-  d.showModal();
-  $("#cx").onclick = () => { d.close(); expView(x); };
-  const r = await fx("orders", { sectionId: x.sectionId, date: x.date });
-  const near = r.ok ? r.rows : [];
-  // the picked orders first, then the ones found by number (or those near its date)
-  const drawOrds = (found) => {
-    rows = [...rows.filter((o) => sel.has(o.id)), ...found.filter((o) => !sel.has(o.id))];
-    $("#ords").innerHTML = rows.map((o) => `<button type="button" class="chip" data-o="${o.id}" aria-pressed="${sel.has(o.id)}">${esc(ordLabel(o))}</button>`).join("") || `<span class="hint">${L("ما فيه طلبات", "No orders")}</span>`;
-    drawParts();
-  };
-  drawOrds(near);
-  let qt;
-  $("#oqn").oninput = (e) => {
-    clearTimeout(qt);
-    const v = e.target.value.trim();
-    qt = setTimeout(async () => {
-      if (!v) return drawOrds(near);
-      const f = await fx("orders", { no: v });
-      if ($("#oqn") && $("#oqn").value.trim() === v) drawOrds(f.ok ? f.rows : []);
-    }, 300);
-  };
-  $("#oqn").onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
-  $("#ords").onclick = (e) => { const b = e.target.closest("[data-o]"); if (!b) return; sel.has(b.dataset.o) ? sel.delete(b.dataset.o) : sel.add(b.dataset.o); b.setAttribute("aria-pressed", sel.has(b.dataset.o)); drawParts(); };
-  $("#pts").oninput = (e) => { const i = e.target.closest("[data-p]"); if (!i) return; parts[i.dataset.p] = i.value; drawParts(); };
-  $("#lkf").onsubmit = async (e) => {
-    e.preventDefault();
-    $("#sv").disabled = true;
-    const q = await fx("links.save", { id: x.id, contractorId: $("#pty").value, visitIds: [...sel], parts: Object.fromEntries([...sel].map((v) => [v, num(parts[v]) == null ? null : num(parts[v])])) });
-    $("#sv").disabled = false;
-    if (!q.ok) { $("#er").textContent = q.error; return; }
-    toast(L("انحفظ", "Saved")); d.close(); expView({ ...x, visitId: sel.size === 1 ? [...sel][0] : "" });
-  };
+  if (!$("#lk")) return;
+  const party = (S.parties || []).find((k) => k.id === r.contractorId);
+  $("#lk").innerHTML = `<div class="card" style="margin:0 0 12px"><div class="hint">${L("المورد", "Supplier")}: <b>${party ? esc(party.name) : "—"}</b></div>
+    ${r.rows.length ? `<div class="hint" style="margin-top:6px">${L("الطلبات", "Orders")} (<bdi class="num">${r.rows.length}</bdi>)</div>${r.rows.map((o) => `<div class="hrow"><div class="nm">${esc(o.customer || "—")} <bdi class="num hint">#${o.no}</bdi></div><div>${o.income ? diffPill(Math.round((o.income - o.spent - o.part) * 100) / 100) : ""}</div><div class="val">${n2(o.part)}</div></div>`).join("")}` : ""}
+    <button type="button" class="btn ghost" id="lkEd" style="margin-top:10px">${L("المورد والطلبات", "Supplier and orders")}</button></div>`;
+  $("#lkEd").onclick = () => { $("#dlg").close(); expForm(x); };
 }
 function expView(x) {
   if (!x) return;
@@ -1370,6 +1314,98 @@ function shrink(file) {
     img.src = URL.createObjectURL(file);
   });
 }
+// the orders one expense paid for, inside its form: a supplier's invoice is spread over the orders ticked, by the supplier's own
+// prices, by what each order brought in, or as typed. A typed share stays; the rest is spread over the others.
+function billBox(x) {
+  const st = { on: false, rows: [], sel: new Set(), typed: {}, how: "", ready: !x, month: (x?.date || S.today).slice(0, 7), q: "" };
+  const num = (v) => { const t = String(v ?? "").replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/٫/g, ".").replace(/[,،\s]/g, ""); return t === "" || !Number.isFinite(Number(t)) ? null : Number(t); };
+  const c2 = (v) => Math.round(v * 100) / 100;
+  const total = () => num($("#amt").value) || 0;
+  const on = () => st.rows.filter((o) => st.sel.has(o.id));
+  const shares = () => {
+    const rows = on(), out = {}, free = rows.filter((o) => num(st.typed[o.id]) == null);
+    rows.forEach((o) => { if (!free.includes(o)) out[o.id] = num(st.typed[o.id]); });
+    if (st.how === "hand") { free.forEach((o) => (out[o.id] = 0)); return out; }
+    let left = Math.max(0, c2(total() - Object.values(out).reduce((t, v) => t + v, 0)));
+    const w = free.map((o) => (st.how === "rate" ? o.rate : o.income) || 0), sum = w.reduce((t, v) => t + v, 0);
+    let rest = left;
+    free.forEach((o, i) => { const v = i === free.length - 1 ? c2(rest) : c2(left * (sum ? w[i] / sum : 1 / free.length)); out[o.id] = v; rest -= v; });
+    return out;
+  };
+  const months = () => { const a = []; let [y, m] = S.today.split("-").map(Number); for (let i = 0; i < 8; i++) { a.push(`${y}-${String(m).padStart(2, "0")}`); if (--m < 1) { m = 12; y--; } } if (!a.includes(st.month)) a.push(st.month); return a; };
+  const figures = () => {
+    const sh = shares(), rows = on();
+    rows.forEach((o) => {
+      const i = $(`#bill [data-p="${o.id}"]`), pr = $(`#bill [data-pr="${o.id}"]`), v = sh[o.id] || 0;
+      if (i && document.activeElement !== i) i.value = num(st.typed[o.id]) != null ? st.typed[o.id] : v ? n2(v) : "";
+      if (pr) { const d = c2(o.income - (o.spent || 0) - v); pr.innerHTML = o.income ? diffPill(d) : ""; }
+    });
+    const given = c2(Object.values(sh).reduce((t, v) => t + v, 0)), left = c2(total() - given), rate = c2(rows.reduce((t, o) => t + (o.rate || 0), 0));
+    const line = (k, v, cls = "") => `<div class="hrow"><div class="nm">${k}</div><div></div><div class="val ${cls}">${v}</div></div>`;
+    $("#bSum").innerHTML = rows.length ? line(`${L("الطلبات", "Orders")} <bdi class="num">${rows.length}</bdi> · ${L("الدخل", "Income")}`, sar(rows.reduce((t, o) => t + o.income, 0)))
+      + (st.how === "rate" && rate ? line(L("حسب الأسعار", "By the prices"), `${sar(rate)}${Math.abs(rate - total()) > 0.5 ? ` <span class="pill ${total() > rate ? "bad" : ""}">${L("الفاتورة", "Invoice")} <bdi class="num">${total() > rate ? "+" : "−"}${n2(Math.abs(total() - rate))}</bdi></span>` : ""}`) : "")
+      + line(L("الموزع", "Spread"), sar(given)) + (Math.abs(left) > 0.004 ? line(left < 0 ? L("زيادة عن الفاتورة", "Over the invoice") : L("الباقي عام", "The rest, general"), sar(Math.abs(left)), left < 0 ? "neg" : "") : "") : "";
+  };
+  const list = () => {
+    const rows = st.rows;
+    $("#bList").innerHTML = rows.map((o) => { const s = st.sel.has(o.id); return `<div class="bord ${s ? "on" : ""}"><label><input type="checkbox" data-o="${o.id}" ${s ? "checked" : ""}><span><b>${esc(o.customer || "—")}</b> <span class="hint">${o.bk ? L("حجز", "Booking") + " " : ""}<bdi class="num">#${o.no}</bdi></span><small>${dayLabel(o.date)} · ${esc(o.what || "")}</small></span><span class="amt">${o.income ? sar(o.income) : "—"}${o.spent ? `<small>${L("عليه", "Spent")} ${n2(o.spent)}</small>` : ""}</span></label>
+      ${s ? `<div class="bsh"><input inputmode="decimal" class="num" data-p="${o.id}" aria-label="${L("نصيبه من الفاتورة", "Its share")}" placeholder="0"><span data-pr="${o.id}"></span></div>` : ""}</div>`; }).join("") || `<div class="empty">${L("ما فيه طلبات", "No orders")}</div>`;
+    $("#bAll").textContent = st.rows.some((o) => !o.spent && !st.sel.has(o.id)) ? L("تحديد الكل", "Select all") : L("إلغاء التحديد", "Clear");
+    figures();
+  };
+  const load = async () => {
+    if (!st.on) return;
+    const turn = (st.turn = (st.turn || 0) + 1);
+    $("#bList").innerHTML = skel(3);
+    const r = await fx("bill.orders", { id: x?.id || "", sectionId: $("#sec").value, month: st.month, q: st.q.trim() });
+    if (!$("#bList") || turn !== st.turn) return;
+    if (!r.ok) { $("#bList").innerHTML = `<p class="err">${esc(r.error)}</p>`; return; }
+    const had = st.rows.filter((o) => st.sel.has(o.id));
+    st.rows = [...had, ...r.rows.filter((o) => !st.sel.has(o.id))];
+    const priced = st.rows.some((o) => o.rate);
+    $("#bHow [data-h=rate]").hidden = !priced;
+    if (!st.how || (st.how === "rate" && !priced)) st.how = priced ? "rate" : "income";
+    how(); list();
+  };
+  const how = () => $("#bHow").querySelectorAll("[data-h]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.h === st.how));
+  const draw = () => {
+    $("#bOn").querySelectorAll("[data-on]").forEach((b) => b.setAttribute("aria-pressed", !!b.dataset.on === st.on));
+    if (!st.on) { $("#bill").innerHTML = ""; return; }
+    $("#bill").innerHTML = `<div class="card bcard"><div class="two"><label class="f"><span>${L("شهر الطلبات", "Orders of")}</span><select id="bMo">${months().map((m) => `<option value="${m}" ${m === st.month ? "selected" : ""}>${esc(monthName(m))}</option>`).join("")}</select></label>
+      <label class="f"><span>${L("بحث", "Search")}</span><input id="bQ" placeholder="${L("العميل أو رقم الطلب", "Customer or order no.")}" value="${esc(st.q)}"></label></div>
+      <div class="f"><span>${L("التوزيع", "Spread by")}</span><div class="chips" id="bHow"><button type="button" class="chip" data-h="rate" hidden>${L("أسعار المورد", "Supplier's prices")}</button><button type="button" class="chip" data-h="income">${L("قيمة الطلب", "Order value")}</button><button type="button" class="chip" data-h="hand">${L("يدوي", "By hand")}</button></div></div>
+      <div class="bar" style="margin:4px 0 8px"><span class="hint">${L("الطلبات", "Orders")}</span><button type="button" class="chip" id="bAll"></button></div>
+      <div id="bList"></div><div id="bSum"></div></div>`;
+    $("#bMo").onchange = (e) => { st.month = e.target.value; st.q = $("#bQ").value = ""; load(); };
+    $("#bQ").oninput = (e) => { st.q = e.target.value; clearTimeout(st.qt); st.qt = setTimeout(load, 350); };
+    $("#bQ").onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
+    $("#bHow").onclick = (e) => { const b = e.target.closest("[data-h]"); if (!b) return; st.how = b.dataset.h; st.typed = {}; how(); figures(); };
+    $("#bAll").onclick = () => { const open = st.rows.filter((o) => !o.spent && !st.sel.has(o.id)); if (open.length) open.forEach((o) => st.sel.add(o.id)); else { st.sel.clear(); st.typed = {}; } list(); };
+    $("#bList").onchange = (e) => { const c = e.target.closest("[data-o]"); if (!c) return; c.checked ? st.sel.add(c.dataset.o) : (st.sel.delete(c.dataset.o), delete st.typed[c.dataset.o]); list(); };
+    $("#bList").oninput = (e) => { const i = e.target.closest("[data-p]"); if (!i) return; st.typed[i.dataset.p] = i.value; figures(); };
+    load();
+  };
+  $("#bOn").onclick = (e) => { const b = e.target.closest("[data-on]"); if (!b) return; st.on = !!b.dataset.on; draw(); };
+  $("#amt").addEventListener("input", () => { if (st.on && $("#bSum")) figures(); });
+  $("#sec").addEventListener("change", load);
+  (async () => {
+    if (!S.parties) { const p = await fx("parties"); S.parties = p.ok ? p.rows : []; }
+    let cur = "";
+    if (x) { const l = await fx("bill.get", { id: x.id }); if (l.ok) { st.ready = true; cur = l.contractorId; const over = c2(l.rows.reduce((t, o) => t + o.part, 0) - x.amount); if (over > 0 && over < 0.1) l.rows.at(-1).part = c2(l.rows.at(-1).part - over); if (l.rows.length) { st.on = true; st.rows = l.rows; st.how = "hand"; l.rows.forEach((o) => { st.sel.add(o.id); st.typed[o.id] = String(o.part); }); } } }
+    if (!$("#pty")) return;
+    $("#pty").innerHTML = `<option value="">—</option>` + S.parties.filter((k) => k.active || k.id === cur).map((k) => `<option value="${k.id}" ${k.id === cur ? "selected" : ""}>${esc(k.name)}</option>`).join("");
+    if (st.on) draw();
+  })();
+  return { read: () => {
+    if (!st.ready) return { error: L("ما تحملت طلبات المصروف. أغلقه وافتحه مرة ثانية.", "This expense's orders have not loaded. Close it and open it again.") };
+    if (!st.on) return { contractorId: $("#pty").value, orders: [] };
+    const sh = shares(), rows = on();
+    if (!rows.length) return { error: L("اختر الطلبات", "Pick the orders") };
+    if (Object.values(sh).reduce((t, v) => t + v, 0) > total() + 0.004) return { error: L("الموزع أكثر من قيمة الفاتورة", "The shares are more than the invoice") };
+    if (rows.some((o) => !(sh[o.id] > 0))) return { error: L("اكتب نصيب كل طلب", "Write each order's share") };
+    return { contractorId: $("#pty").value, orders: rows.map((o) => ({ id: o.id, part: sh[o.id] })) };
+  } };
+}
 function expForm(x = null) {
   const d = $("#dlg");
   const cats = S.cats.filter((c) => c.kind === "expense" && (c.active || c.id === x?.categoryId));
@@ -1380,15 +1416,17 @@ function expForm(x = null) {
     <div class="f"><span>${L("البند", "Category")}</span><div id="cats">${byGrp(cats).map(([g, xs]) => `<div class="cgl">${esc(grpName("expense", g))}</div><div class="chips">${xs.map((c) => `<button type="button" class="chip" data-c="${c.id}" aria-pressed="${st.cat === c.id}">${esc(cName(c))}</button>`).join("")}</div>`).join("")}</div></div>
     <div id="itemBox"></div><div id="psnBox"></div>
     <div class="two">
+      <label class="f"><span>${L("القسم", "Department")}</span><select id="sec"><option value="">${L("عام", "General")}</option>${S.sections.filter((s) => s.active || s.id === x?.sectionId).map((s) => `<option value="${s.id}" ${x?.sectionId === s.id ? "selected" : ""}>${esc(secName(s.id))}</option>`).join("")}</select></label>
+      <label class="f"><span>${L("المورد", "Supplier")}</span><select id="pty"><option value="">—</option></select></label>
+    </div>
+    <div class="f"><span>${L("المصروف على", "Spent on")}</span><div class="chips" id="bOn"><button type="button" class="chip" data-on="" aria-pressed="true">${L("عام", "General")}</button><button type="button" class="chip" data-on="1" aria-pressed="false">${L("طلبات", "Orders")}</button></div></div>
+    <div id="bill"></div>
+    <div class="two">
       <label class="f"><span>${L("الدفع من", "Paid from")}</span><select id="from"><option value="company">${L("الشركة", "The company")}</option>${teams.map((t) => `<option value="${t.id}" ${x?.paidFrom === "custody" && x.teamId === t.id ? "selected" : ""}>${L("عهدة", "Custody")}: ${esc(t.name)}</option>`).join("")}</select></label>
       <label class="f"><span>${L("تاريخ الدفع", "Paid on")}</span><input type="date" id="pd" max="${S.today}" value="${x?.paidOn || x?.date || S.today}"></label>
     </div>
-    <div class="two">
-      <label class="f"><span>${L("الاستحقاق", "Due for")}</span><input type="date" id="dt" max="${S.today}" value="${x?.date || S.today}"></label>
-      <label class="f"><span>${L("القسم", "Department")}</span><select id="sec"><option value="">${L("عام", "General")}</option>${S.sections.filter((s) => s.active || s.id === x?.sectionId).map((s) => `<option value="${s.id}" ${x?.sectionId === s.id ? "selected" : ""}>${esc(secName(s.id))}</option>`).join("")}</select></label>
-    </div>
+    <label class="f"><span>${L("الاستحقاق", "Due for")}</span><input type="date" id="dt" max="${S.today}" value="${x?.date || S.today}"></label>
     <label class="f"><span>${L("الفريق", "Team")}</span><select id="team"><option value="">—</option>${teams.map((t) => `<option value="${t.id}" ${x?.paidFrom !== "custody" && x?.teamId === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
-    <label class="f"><span>${L("الزيارة", "Visit")}</span><select id="vis"><option value="">${L("بدون زيارة", "No visit")}</option></select></label>
     ${S.assets.some((a) => a.active || a.id === x?.assetId) ? `<details ${x?.assetId ? "open" : ""} style="margin:4px 0 10px"><summary class="hint">${L("المزيد", "More")}</summary><label class="f" style="margin-top:8px"><span>${L("صيانة أصل", "Maintenance of an asset")}</span><select id="ast"><option value="">—</option>${S.assets.filter((a) => a.active || a.id === x?.assetId).map((a) => `<option value="${a.id}" ${x?.assetId === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label></details>` : ""}
     <label class="f"><span>${L("ملاحظة", "Note")}</span><textarea id="note" maxlength="600">${esc(x?.note || "")}</textarea></label>
     <div class="f"><span>${L("صورة الفاتورة", "Receipt photo")}</span><div class="photo-in"><input type="file" id="pic" accept="image/*,application/pdf"><span id="picV">${x?.photo ? "📎" : ""}</span></div></div>
@@ -1405,18 +1443,10 @@ function expForm(x = null) {
   // a salary or daily wage can name the person it was paid to
   const drawPsn = () => { const ps = S.people.filter((p) => p.active || p.id === x?.personId); $("#psnBox").innerHTML = st.cat === "e_wages" && ps.length ? `<label class="f"><span>${L("الموظف", "Person")}</span><select id="psn"><option value="">${L("عام (يومية وغيره)", "General (daily wages etc.)")}</option>${ps.map((p) => `<option value="${p.id}" ${x?.personId === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>` : ""; };
   drawPsn();
-  // the visits of the chosen day, to link this expense to one (its department follows the visit)
-  const loadVisits = async () => {
-    const r = await api("visits.day", { date: $("#dt").value });
-    const sel = $("#vis"); if (!sel) return;
-    const rows = r.ok ? r.rows : [];
-    sel.innerHTML = `<option value="">${L("بدون زيارة", "No visit")}</option>` + rows.map((v) => `<option value="${v.id}" data-sec="${esc(v.sectionId)}" ${x?.visitId === v.id ? "selected" : ""}>#${v.no} · ${esc(v.service || "")}${v.time ? ` · ${esc(v.time)}` : ""}</option>`).join("")
-      + (x?.visitId && !rows.some((v) => v.id === x.visitId) ? `<option value="${x.visitId}" selected>${L("الزيارة المربوطة", "Linked visit")}</option>` : "");
-  };
   let dueSet = !!x && x.date !== (x.paidOn || x.date);
-  loadVisits(); $("#dt").onchange = () => { dueSet = true; loadVisits(); };
-  $("#pd").onchange = () => { if (!dueSet) { $("#dt").value = $("#pd").value; loadVisits(); } };
-  $("#vis").onchange = () => { const o = $("#vis").selectedOptions[0]; if (o?.dataset.sec && S.sections.some((s) => s.id === o.dataset.sec)) $("#sec").value = o.dataset.sec; };
+  $("#dt").onchange = () => { dueSet = true; };
+  $("#pd").onchange = () => { if (!dueSet) $("#dt").value = $("#pd").value; };
+  const bill = billBox(x);
   const teamBox = () => ($("#team").closest(".f").hidden = $("#from").value !== "company");
   teamBox(); $("#from").onchange = teamBox;
   $("#cats").onclick = (e) => { const b = e.target.closest("[data-c]"); if (!b) return; st.cat = b.dataset.c; $("#cats").querySelectorAll("[data-c]").forEach((c) => c.setAttribute("aria-pressed", c.dataset.c === st.cat)); drawItems(); drawPsn(); if (["e_wages", "e_housing", "e_transport"].includes(st.cat) && !$("#sec").value && S.sections.some((s) => s.id === "garden")) $("#sec").value = "garden"; };
@@ -1427,14 +1457,19 @@ function expForm(x = null) {
     const from = $("#from").value;
     const body = { id: x?.id, amount: digits($("#amt").value), categoryId: st.cat, date: $("#dt").value, paidOn: $("#pd").value, sectionId: $("#sec").value, note: $("#note").value,
       paidFrom: from === "company" ? "company" : "custody", teamId: from === "company" ? $("#team").value : from,
-      itemId: $("#item")?.value || "", qty: digits($("#qty")?.value || ""), visitId: $("#vis").value };
+      itemId: $("#item")?.value || "", qty: digits($("#qty")?.value || ""), visitId: x?.visitId || "" };
+    const links = bill.read();
+    if (links.error) { $("#er").textContent = links.error; return; }
     if ($("#ast")) body.assetId = $("#ast").value;
     body.personId = $("#psn")?.value || "";
     if (st.photo) { body.photoData = st.photo.data; body.photoType = st.photo.type; }
     $("#sv").disabled = true;
     const r = await api("exp.save", body);
+    if (!r.ok) { $("#sv").disabled = false; $("#er").textContent = r.error; return; }
+    x = r.row; // saved: a second try after a failed link changes this expense, never adds another
+    const q = await fx("bill.save", { id: r.row.id, ...links });
     $("#sv").disabled = false;
-    if (!r.ok) { $("#er").textContent = r.error; return; }
+    if (!q.ok) { $("#er").textContent = q.error; return; }
     d.close(); toast(L("انحفظ", "Saved")); await refreshBoot(); draw();
   };
 }
@@ -1494,6 +1529,8 @@ async function loadBk(rows) {
   const r = await fx("inc.bookings", { ids: rows.map((x) => x.id) });
   if (!r.ok) return;
   S.bk = { ...S.bk, ...r.by };
+  S.costs = { ...S.costs, ...Object.fromEntries(rows.map((x) => [x.id, r.costs?.[x.id] || 0])) };
+  document.querySelectorAll("[data-pf]").forEach((el) => { const c = S.costs?.[el.dataset.pf]; el.innerHTML = c ? diffPill(Math.round((Number(el.dataset.am) - c) * 100) / 100) : ""; });
   document.querySelectorAll("[data-bk]").forEach((el) => { const b = S.bk[el.dataset.bk] || []; el.hidden = !b.length; el.innerHTML = bkText(b); });
 }
 const incTable = (rows, sub = false) => tbl([
@@ -1501,11 +1538,10 @@ const incTable = (rows, sub = false) => tbl([
   ...(sub ? [[L("الفرعي", "Sub-source"), (x) => `<i class="sw" style="background:${catColor(x.categoryId || "-")}"></i> ${esc(x.categoryId ? catName(x.categoryId) : L("بدون بند", "No category"))}`]] : []),
   // the order's number, with the store's own number under it
   [L("الطلب", "Order"), (x) => `<bdi class="num">#${x.no}</bdi>${x.source !== "order" && x.ref ? `<div class="hint">${L("سلة", "Salla")} <bdi class="num">${esc(x.ref)}</bdi></div>` : ""}`],
-  [L("العميل", "Customer"), (x) => `${esc(x.customer) || "—"}<div class="hint" data-bk="${x.id}" ${bkOf(x).length ? "" : "hidden"}>${bkText(bkOf(x))}</div>`],
+  [L("العميل", "Customer"), (x) => `${esc(x.customer) || "—"}<div class="hint" data-bk="${x.id}" ${bkOf(x).length ? "" : "hidden"}>${bkText(bkOf(x))}</div><div data-pf="${x.id}" data-am="${x.amount}">${S.costs?.[x.id] ? diffPill(Math.round((x.amount - S.costs[x.id]) * 100) / 100) : ""}</div>`],
   [L("البيان", "Details"), (x) => clip(x.note) || "—", 0, "wr"],
   [L("المصدر", "Source"), (x) => `<span class="pill ${x.source === "manual" ? "off" : "sky"}">${SRC[x.source]?.() || x.source}</span>${x.status === "refunded" ? ` <span class="pill bad">${L("مسترجع", "Refunded")}</span>` : ""}`, 0, "hm"],
   [L("المبلغ", "Amount"), (x) => n2(x.amount), 1],
-  
 ], rows, (x) => `data-inc="${x.id}"`);
 // manual income opens its form; income from an order or the store tied to an order opens that order in operations
 function incOpen(id) {
